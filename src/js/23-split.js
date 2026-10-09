@@ -113,9 +113,11 @@ defineTool({
     };
     const left = [seg(SPLIT_MODES, st.mode, (v) => { st.mode = v; render(); }, 'Split mode')];
     if (st.mode === 'extract' || isDel()) {
-      left.push(field(isDel() ? 'Delete' : 'Pages', textInput));
-      if (st.mode === 'extract') left.push(button('All', null, () => { st.text = n > 1 ? `1-${n}` : '1'; render(); }, 'btn quiet small'));
-      left.push(button('None', null, () => { if (isDel()) st.delText = ''; else st.text = ''; render(); }, 'btn quiet small'));
+      textInput.style.width = '150px';
+      left.push(field(isDel() ? 'Delete' : 'Pages', h('div', { class: 'inline-group' },
+        textInput,
+        st.mode === 'extract' ? button('All', null, () => { st.text = n > 1 ? `1-${n}` : '1'; render(); }, 'btn quiet small') : null,
+        button('None', null, () => { if (isDel()) st.delText = ''; else st.text = ''; render(); }, 'btn quiet small'))));
     } else if (st.mode === 'ranges') {
       left.push(field('Ranges', textInput));
     } else if (st.mode === 'every') {

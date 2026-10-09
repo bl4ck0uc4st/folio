@@ -53,10 +53,13 @@ defineTool({
   dirty() { return this.state.pages.length > 0; },
   attach(src) { this.addPage({ blob: src.file, source: 'local' }); },
   leave() { clearInterval(this.timer); this.timer = null; },
-  async addPage({ blob, id, source }) {
+  async addPage({ blob, id, source, slot }) {
     const st = this.state;
-    const pg = { key: uid(), id: id || null, source, blob, quad: null, rot: 0, filter: null, thumb: null, busy: true };
-    st.pages.push(pg);
+    // Phone pages get their place when they are announced, so they stay in the order they were taken.
+    const pg = slot || { key: uid(), id: id || null, source, blob: null, quad: null, rot: 0, filter: null, thumb: null, busy: true };
+    pg.blob = blob;
+    if (!slot) st.pages.push(pg);
+    if (!st.pages.includes(pg)) return;
     this.renderPages();
     try {
       const el = await blobToImage(blob);
@@ -110,15 +113,24 @@ defineTool({
       const before = st.pages.length;
       st.pages = st.pages.filter((p) => p.source !== 'phone' || ids.has(p.id));
       if (st.pages.length !== before) this.renderPages();
+      let added = false;
       for (const p of info.pages) {
         if (st.seen.has(p.id) || st.fetching.has(p.id)) continue;
         st.fetching.add(p.id);
+        const slot = { key: uid(), id: p.id, source: 'phone', blob: null, quad: null, rot: 0, filter: null, thumb: null, busy: true };
+        st.pages.push(slot);
+        added = true;
         helperFetch(`/api/page?id=${encodeURIComponent(p.id)}`, {}, 20000)
           .then((r) => r.blob())
-          .then((blob) => { st.seen.add(p.id); return this.addPage({ blob, id: p.id, source: 'phone' }); })
-          .catch((e) => console.warn('page fetch failed', e))
+          .then((blob) => { st.seen.add(p.id); return this.addPage({ blob, slot }); })
+          .catch((e) => {
+            console.warn('page fetch failed', e);
+            st.pages = st.pages.filter((x) => x !== slot);
+            this.renderPages();
+          })
           .finally(() => st.fetching.delete(p.id));
       }
+      if (added) this.renderPages();
       if (info.done && !st.done && info.pages.length) {
         st.done = true;
         toast(`Your phone sent ${plural(info.pages.length, 'page')}. Check them, then create the PDF.`, 'ok', 7000);
@@ -323,9 +335,17 @@ defineTool({
         await b.update(k, st.pages.length, `Cleaning up page ${k + 1} of ${st.pages.length}`);
         const c = await processScan(p, p.filter || st.filter, 2400);
         const jpg = await out.embedJpg(await blobBytes(await canvasToBlob(c, 'image/jpeg', 0.85)));
+        const aspect = Math.max(c.width, c.height) / Math.min(c.width, c.height);
+        const longSide = Math.max(c.width, c.height);
         freeCanvas(c);
-        // About 220 pixels per inch, so a phone photo of a letter page comes out letter-sized.
-        placeImagePage(out, jpg, 1, 0, { ...opts, fitScale: 72 / 220 });
+        let pageOpts = { ...opts };
+        if (st.size === 'fit') {
+          // Paper-shaped scans become real Letter or A4 pages. Anything else (receipts, cards) keeps its shape.
+          if (Math.abs(aspect - 11 / 8.5) < 0.05) pageOpts = { size: 'letter', orient: 'auto', margin: 'none' };
+          else if (Math.abs(aspect - 297 / 210) < 0.05) pageOpts = { size: 'a4', orient: 'auto', margin: 'none' };
+          else pageOpts.fitScale = 72 / Math.max(150, longSide / 11);
+        }
+        placeImagePage(out, jpg, 1, 0, pageOpts);
         k++;
       }
       const d = new Date();

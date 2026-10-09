@@ -1,3 +1,4 @@
 /* ---------- Start ---------- */
-window.PDFToolkit = { S, TOOL, sources, parseRanges, rangeText, jpegOrientation, stripApp1, go }; // handy for poking around in the console
+// Handy for poking around in the browser console (and for the automated tests).
+window.PDFToolkit = { S, TOOL, sources, parseRanges, rangeText, jpegOrientation, stripApp1, go, detectQuad, processScan, blobToImage };
 init();

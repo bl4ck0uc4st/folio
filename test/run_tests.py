@@ -94,7 +94,11 @@ with sync_playwright() as p:
     page.wait_for_selector(".nav-item")
 
     def tool(t):
-        page.click(f'.nav-item[data-tool="{t}"]')
+        item = page.locator(f'.nav-item[data-tool="{t}"]')
+        if item.is_visible():
+            item.click()
+        else:
+            page.evaluate("(t) => PDFToolkit.go(t)", t)
         page.wait_for_timeout(100)
 
     def add(names, wait_tiles=None, sel=".tile"):
