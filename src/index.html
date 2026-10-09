@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Network lock: this page may not connect to anything. Files are only read and saved locally. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PDF Toolkit</title>
+<style>
+/*@@CSS@@*/
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2443A6"/><path d="M10 6.5h8.2l5.3 5.3V25a.5.5 0 0 1-.5.5H10a.5.5 0 0 1-.5-.5V7a.5.5 0 0 1 .5-.5z" fill="#fff"/><path d="M18.2 6.5v4.8a.5.5 0 0 0 .5.5h4.8z" fill="#C9D3F2"/><path d="M12.6 15.5h7.8M12.6 18.5h7.8M12.6 21.5h4.8" stroke="#2443A6" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <div class="brand-text">
+      <div class="brand-name">PDF Toolkit</div>
+      <div class="brand-sub">Works offline</div>
+    </div>
+  </div>
+  <nav class="nav" id="nav" aria-label="Tools"></nav>
+  <div class="seal">
+    <button type="button" class="stamp" id="stamp" title="How your files stay private"><b>Stays on this Mac</b><span>Files are never uploaded</span></button>
+  </div>
+</aside>
+<main class="main">
+  <header class="tool-head" id="tool-head"></header>
+  <section class="content" id="content"></section>
+  <footer class="bar" id="bar" hidden></footer>
+  <div class="drop-overlay" id="drop-overlay" hidden><div>Drop to add to<br><span id="drop-target"></span></div></div>
+</main>
+<input type="file" id="file-input" hidden>
+<div class="busy indeterminate" id="busy" hidden>
+  <div class="busy-card" role="status" aria-live="polite">
+    <div class="busy-label" id="busy-label">Working…</div>
+    <div class="progress"><i id="busy-fill"></i></div>
+  </div>
+</div>
+<div class="modal" id="pw-modal" hidden>
+  <form class="modal-card" id="pw-form" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+    <h3 id="pw-title">This PDF is password protected</h3>
+    <p id="pw-msg">Type its password to open it.</p>
+    <input class="text" id="pw-input" type="password" autocomplete="off" aria-label="Password">
+    <div class="modal-actions">
+      <button type="button" class="btn" id="pw-cancel">Skip this file</button>
+      <button type="submit" class="btn primary">Open</button>
+    </div>
+  </form>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>/*@@PDFLIB@@*/</script>
+<script>/*@@PDFJS@@*/</script>
+<script type="text/plain" id="pdfjs-worker-src">/*@@PDFJS_WORKER@@*/</script>
+<script>/*@@SORTABLE@@*/</script>
+<script>/*@@FFLATE@@*/</script>
+<script>
+/*@@APP@@*/
+</script>
+</body>
+</html>
