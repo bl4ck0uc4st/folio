@@ -213,7 +213,7 @@ defineTool({
           h('li', null, h('strong', null, 'Start it in Terminal'), h('span', null, 'Open Terminal (press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'Space'), ' and type Terminal), paste this, and press Return:'),
             h('div', { class: 'cmd' }, h('code', null, cmd), copyBtn)),
           h('li', { class: 'muted' }, h('strong', null, 'Scan the QR code'), h('span', null, 'It appears here as soon as the helper is running.'))),
-        h('p', { class: 'scan-fine' }, 'First time only: your Mac may offer to install developer tools (needed for Python) or ask whether Python may accept incoming connections. Allow both. Keep the Terminal window open while you scan.'));
+        h('p', { class: 'scan-fine' }, 'First time only: your Mac may offer to install developer tools (Python comes with them), and may ask whether Terminal can find devices on your network or Python can accept incoming connections. Allow these. Keep the Terminal window open while you scan.'));
     } else {
       const url = st.helper ? st.helper.phoneUrl : '';
       kids.push(
