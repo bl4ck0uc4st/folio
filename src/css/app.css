@@ -926,3 +926,10 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Converters (PDF to Office) ---------- */
+.result .conv-arrow { display: inline-grid; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; color: var(--faint); }
+.result .conv-arrow svg { width: 16px; height: 16px; }
+.result .chip-file { vertical-align: middle; }
+.result .conv-name { margin-left: 8px; font-size: 13px; color: var(--muted); }
+.conv-note { margin: 16px 0 0 12px; }
