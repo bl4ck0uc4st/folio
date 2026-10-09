@@ -1,0 +1,10 @@
+import { PDFDocument, rgb } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import fs from 'node:fs';
+const [SP, fontPath, out] = process.argv.slice(2);
+const doc = await PDFDocument.create();
+doc.registerFontkit(fontkit);
+const page = doc.addPage([400, 100]);
+const font = await doc.embedFont(fs.readFileSync(fontPath), { subset: true });
+page.drawText('Hello office café', { x: 20, y: 40, size: 24, font, color: rgb(0, 0, 0) });
+fs.writeFileSync(out, await doc.save({ useObjectStreams: false }));
