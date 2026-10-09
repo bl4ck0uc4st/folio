@@ -61,7 +61,7 @@ const ICON = {
   calendar: svg('<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2.5v3M13 2.5v3"/>'),
   tick: svg('<path d="M4.5 10.5l3.5 3.5 7.5-8"/>'),
   cross: svg('<path d="M5 5l10 10M15 5L5 15"/>'),
-  initials: svg('<path d="M3.5 15V5M7 5h1.5M7 15h1.5M7.75 5v10"/><path d="M11 15c.5-3 1.3-8 2.3-10 .7 2 1.6 7 3.2 10"/><path d="M12 11.5h4"/>'),
+  initials: svg('<path d="M3 15.5L6.2 5h1.6l3.2 10.5M4.2 12h5.6"/><path d="M12.5 5.2h2.6a2.4 2.4 0 0 1 0 4.8h-2.6zM12.5 10h3a2.75 2.75 0 0 1 0 5.5h-3z"/>'),
   user: svg('<circle cx="10" cy="7" r="3.5"/><path d="M3.5 17.5c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/>'),
   zoomin: svg('<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5l4.5 4.5M6 8.5h5M8.5 6v5"/>'),
   zoomout: svg('<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5l4.5 4.5M6 8.5h5"/>'),
