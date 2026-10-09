@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Network lock: this page may not connect to anything. Files are only read and saved locally. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<!-- Network lock: this page may not connect to anything except the optional scan helper running on this Mac (127.0.0.1). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src http://127.0.0.1:47321 blob: data:; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>PDF Toolkit</title>
@@ -20,6 +20,10 @@
       <div class="brand-sub">Works offline</div>
     </div>
   </div>
+  <div class="mobile-bar">
+    <button type="button" class="btn small" id="mobile-home">All tools</button>
+    <span id="mobile-title">All tools</span>
+  </div>
   <nav class="nav" id="nav" aria-label="Tools"></nav>
   <div class="seal">
     <button type="button" class="stamp" id="stamp" title="How your files stay private"><b>Stays on this Mac</b><span>Files are never uploaded</span></button>
@@ -27,6 +31,7 @@
 </aside>
 <main class="main">
   <header class="tool-head" id="tool-head"></header>
+  <div class="toolbar-row" id="toolbar" hidden></div>
   <section class="content" id="content"></section>
   <footer class="bar" id="bar" hidden></footer>
   <div class="drop-overlay" id="drop-overlay" hidden><div>Drop to add to<br><span id="drop-target"></span></div></div>
@@ -38,23 +43,15 @@
     <div class="progress"><i id="busy-fill"></i></div>
   </div>
 </div>
-<div class="modal" id="pw-modal" hidden>
-  <form class="modal-card" id="pw-form" role="dialog" aria-modal="true" aria-labelledby="pw-title">
-    <h3 id="pw-title">This PDF is password protected</h3>
-    <p id="pw-msg">Type its password to open it.</p>
-    <input class="text" id="pw-input" type="password" autocomplete="off" aria-label="Password">
-    <div class="modal-actions">
-      <button type="button" class="btn" id="pw-cancel">Skip this file</button>
-      <button type="submit" class="btn primary">Open</button>
-    </div>
-  </form>
-</div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="application/json" id="font-data">/*@@FONTS@@*/</script>
+<script type="text/plain" id="scan-helper-src">/*@@HELPER@@*/</script>
 <script>/*@@PDFLIB@@*/</script>
 <script>/*@@PDFJS@@*/</script>
 <script type="text/plain" id="pdfjs-worker-src">/*@@PDFJS_WORKER@@*/</script>
 <script>/*@@SORTABLE@@*/</script>
 <script>/*@@FFLATE@@*/</script>
+<script>/*@@QRCODE@@*/</script>
 <script>
 /*@@APP@@*/
 </script>

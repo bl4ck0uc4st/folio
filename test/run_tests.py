@@ -171,14 +171,14 @@ with sync_playwright() as p:
 
     # Password-protected PDF
     page.set_input_files("#file-input", fx("secret.pdf"))
-    page.wait_for_selector("#pw-modal:not([hidden])")
+    page.wait_for_selector("#pw-modal")
     page.fill("#pw-input", "nope")
-    page.click('#pw-form button[type="submit"]')
+    page.click('#pw-modal button.primary')
     page.wait_for_selector("#pw-msg:has-text(\"didn't work\")")
     check("password: wrong password message", True)
     shot("02-password")
     page.fill("#pw-input", "secret")
-    page.click('#pw-form button[type="submit"]')
+    page.click('#pw-modal button.primary')
     page.wait_for_selector(".grid > .tile")
     add(["a.pdf"], 2, ".grid > .tile")
     path, _ = save()
@@ -189,7 +189,7 @@ with sync_playwright() as p:
     # Unsupported file
     page.set_input_files("#file-input", fx("notes.docx"))
     page.wait_for_selector(".toast.warn")
-    check("merge: Word file explained", "Save as PDF" in page.inner_text(".toast.warn"))
+    check("merge: Word file explained", "isn't a PDF yet" in page.inner_text(".toast.warn"))
 
     # ---------- Images to PDF ----------
     tool("images")
@@ -278,7 +278,7 @@ with sync_playwright() as p:
     path, name = save()
     z = zipfile.ZipFile(path)
     check("split: every page zip", sorted(z.namelist()) == ["a (page 01).pdf", "a (page 02).pdf", "a (page 03).pdf"], z.namelist())
-    page.click('.seg button:has-text("By ranges")')
+    page.click('.seg button:has-text("Ranges")')
     page.fill(".bar .text", "1-2, 3")
     shot("05-split-ranges")
     path, name = save()
@@ -286,11 +286,11 @@ with sync_playwright() as p:
     check("split: ranges zip", sorted(z.namelist()) == ["a (page 3).pdf", "a (pages 1-2).pdf"], z.namelist())
     z.extract("a (pages 1-2).pdf", OUT)
     check("split: range file has 2 pages", len(PdfReader(OUT / "a (pages 1-2).pdf").pages) == 2)
-    page.click('.seg button:has-text("Every N pages")')
+    page.click('.seg button:has-text("Every N")')
     page.fill(".bar .num", "2")
     path, name = save()
     check("split: every 2 pages", sorted(zipfile.ZipFile(path).namelist()) == ["a (part 1).pdf", "a (part 2).pdf"], name)
-    page.click('.seg button:has-text("Pick pages")')
+    page.click('.seg button:has-text("Extract")')
     page.click("text=Clear")
 
     # ---------- Compress ----------
@@ -379,12 +379,6 @@ with sync_playwright() as p:
     page.click('.pos button[aria-label="Bottom center"]')
     page.select_option(".bar .select", "n")
     page.click("text=Clear")
-
-    # ---------- Convert help ----------
-    tool("convert")
-    shot("09-convert")
-    shot("09-convert", dark=True)
-    check("convert: help page", "Save as PDF" in page.inner_text(".memo"))
 
     # ---------- Narrow window ----------
     page.set_viewport_size({"width": 700, "height": 820})

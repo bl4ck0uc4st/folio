@@ -1,33 +1,53 @@
 """Bundle the toolkit into one self-contained HTML file (no network needed at runtime)."""
+import base64
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).parent
 NM = ROOT / "node_modules"
-OUT = ROOT / "dist" / "PDF-Toolkit.html"
+DIST = ROOT / "dist"
+OUT = DIST / "PDF-Toolkit.html"
+HELPER_OUT = DIST / "pdf-toolkit-scan-helper.py"
+
+if not (ROOT / "build" / "fonts.json").exists():
+    subprocess.run([sys.executable, str(ROOT / "tools" / "build_fonts.py")], check=True)
+
+js_files = sorted((ROOT / "src" / "js").glob("*.js"))
+app = "(function () {\n" + "\n".join(f"/* ===== {p.name} ===== */\n" + p.read_text(encoding="utf-8") for p in js_files) + "\n})();\n"
+(ROOT / "build").mkdir(exist_ok=True)
+(ROOT / "build" / "app.js").write_text(app, encoding="utf-8")
+check = subprocess.run(["node", "--check", str(ROOT / "build" / "app.js")], capture_output=True, text=True)
+if check.returncode:
+    sys.exit("JavaScript syntax error:\n" + check.stderr)
+
+helper = (ROOT / "scan" / "helper.py").read_text(encoding="utf-8") if (ROOT / "scan" / "helper.py").exists() else "# helper not built yet\n"
 
 parts = {
-    "CSS": ROOT / "src/app.css",
-    "PDFLIB": NM / "pdf-lib/dist/pdf-lib.min.js",
-    "PDFJS": NM / "pdfjs-dist/legacy/build/pdf.min.js",
-    "PDFJS_WORKER": NM / "pdfjs-dist/legacy/build/pdf.worker.min.js",
-    "SORTABLE": NM / "sortablejs/Sortable.min.js",
-    "FFLATE": NM / "fflate/umd/index.js",
-    "APP": ROOT / "src/app.js",
+    "CSS": (ROOT / "src/css/app.css").read_text(encoding="utf-8"),
+    "FONTS": (ROOT / "build" / "fonts.json").read_text(encoding="utf-8"),
+    "HELPER": base64.b64encode(helper.encode("utf-8")).decode("ascii"),
+    "PDFLIB": (NM / "pdf-lib/dist/pdf-lib.min.js").read_text(encoding="utf-8"),
+    "PDFJS": (NM / "pdfjs-dist/legacy/build/pdf.min.js").read_text(encoding="utf-8"),
+    "PDFJS_WORKER": (NM / "pdfjs-dist/legacy/build/pdf.worker.min.js").read_text(encoding="utf-8"),
+    "SORTABLE": (NM / "sortablejs/Sortable.min.js").read_text(encoding="utf-8"),
+    "FFLATE": (NM / "fflate/umd/index.js").read_text(encoding="utf-8"),
+    "QRCODE": (NM / "qrcode-generator/qrcode.js").read_text(encoding="utf-8"),
+    "APP": app,
 }
 
 html = (ROOT / "src/index.html").read_text(encoding="utf-8")
-for key, path in parts.items():
-    text = path.read_text(encoding="utf-8")
+for key, text in parts.items():
     # Anything that could end a <script>/<style> element early would corrupt the page.
     if re.search(r"</(script|style)|<!--", text, re.I):
-        sys.exit(f"{path} contains a sequence that would break inlining")
+        sys.exit(f"{key} contains a sequence that would break inlining")
     marker = f"/*@@{key}@@*/"
     if html.count(marker) != 1:
         sys.exit(f"marker {marker} missing or duplicated")
     html = html.replace(marker, text)
 
-OUT.parent.mkdir(exist_ok=True)
+DIST.mkdir(exist_ok=True)
 OUT.write_text(html, encoding="utf-8")
-print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.2f} MB)")
+HELPER_OUT.write_text(helper, encoding="utf-8")
+print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.2f} MB), {len(js_files)} modules")
