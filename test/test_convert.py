@@ -165,6 +165,33 @@ with sync_playwright() as p:
         wb = load_workbook(str(path))
         check("excel: one sheet per page", wb.sheetnames == ["Page 1", "Page 2"], wb.sheetnames)
 
+    # ---------- Word, PowerPoint and Excel to PDF (LibreOffice's PDFs as the reference) ----------
+    def pages_of(pdf):
+        return int(re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout).group(1))
+
+    if not only or "topdf" in only:
+        path = convert("word2pdf", ["resume.docx"])
+        check("word2pdf: named after the document", path.name == "resume.pdf", path.name)
+        check("word2pdf: same pages as Word layout", pages_of(path) == 2, pages_of(path))
+        for pg in (1, 2):
+            share, dx, dy = drift(OFX / "resume.pdf", path, pg)
+            check(f"word2pdf: page {pg} words where LibreOffice puts them", share > 0.9, f"{share:.2f} dx {dx:.1f} dy {dy:.1f}")
+        side_by_side(OFX / "resume.pdf", path, "word2pdf")
+
+        path = convert("ppt2pdf", ["slides.pptx"])
+        check("ppt2pdf: one page per slide", pages_of(path) == 2, pages_of(path))
+        text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True).stdout
+        check("ppt2pdf: slide text is real text", "Quarterly Pharmacy Report" in text and "Wait times dropped" in text, text[:120])
+        side_by_side(OFX / "slides.pdf", path, "ppt2pdf", 2)
+
+        path = convert("xls2pdf", ["budget.xlsx"], "Fit columns")
+        text = subprocess.run(["pdftotext", "-layout", "-f", "1", "-l", "1", str(path), "-"], capture_output=True, text=True).stdout
+        check("xls2pdf: values formatted like Excel", "$1,200.00" in text and "-$62.37" in text and "$2,255.00" in text, text[:300])
+        share, dx, dy = drift(OFX / "budget.pdf", path, 1)
+        # Column widths follow Excel's own rule (whole-pixel digit widths), so only rows are compared with LibreOffice.
+        check("xls2pdf: rows where LibreOffice puts them", abs(dy) < 3 and abs(dx) < 20, f"{share:.2f} dx {dx:.1f} dy {dy:.1f}")
+        side_by_side(OFX / "budget.pdf", path, "xls2pdf")
+
     errors = [l for l in logs if l[0] in ("error", "pageerror")]
     check("no console errors", not errors, errors[:4])
     browser.close()

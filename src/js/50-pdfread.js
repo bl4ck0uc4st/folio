@@ -34,7 +34,7 @@ function familyFromName(psName, font) {
 /* Private-use bullets left behind by Symbol and Wingdings fonts. */
 const PUA_BULLETS = { '': '•', '': '▪', '': '➢', '': '❖', '': '✓', '': '●', '': '■', '': '◻', '': '➔', '': '►', '': '○', '': '-' };
 function cleanText(s) {
-  return String(s).replace(/[-]/g, (c) => PUA_BULLETS[c] || '•').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/­/g, '');
+  return String(s).replace(/[-]/g, (c) => PUA_BULLETS[c] || '•').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/­/g, '');
 }
 
 const textItemFonts = new WeakMap();

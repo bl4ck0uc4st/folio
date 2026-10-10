@@ -1,5 +1,6 @@
 """Bundle the toolkit into one self-contained HTML file (no network needed at runtime)."""
 import base64
+import zlib
 import pathlib
 import re
 import subprocess
@@ -21,6 +22,14 @@ app = "(function () {\n" + "\n".join(f"/* ===== {p.name} ===== */\n" + p.read_te
 check = subprocess.run(["node", "--check", str(ROOT / "build" / "app.js")], capture_output=True, text=True)
 if check.returncode:
     sys.exit("JavaScript syntax error:\n" + check.stderr)
+# Safari before 16.4 can't parse lookbehind, and stray control characters get mangled by the HTML parser.
+for p in js_files:
+    src = p.read_text(encoding="utf-8")
+    if re.search(r"\(\?<[=!]", src):
+        sys.exit(f"{p.name}: regex lookbehind breaks older Safari")
+    bad = [c for c in src if (ord(c) < 32 and c not in "\n\t\r") or ord(c) in (0xFFFE, 0xFFFF, 0x2028, 0x2029) or 0xD800 <= ord(c) <= 0xDFFF]
+    if bad:
+        sys.exit(f"{p.name}: contains raw control characters {sorted(set(hex(ord(c)) for c in bad))}; write them as \\u escapes")
 
 helper = (ROOT / "scan" / "helper.py").read_text(encoding="utf-8") if (ROOT / "scan" / "helper.py").exists() else "# helper not built yet\n"
 
@@ -28,6 +37,8 @@ parts = {
     "CSS": (ROOT / "src/css/app.css").read_text(encoding="utf-8"),
     "FONTS": (ROOT / "build" / "fonts.json").read_text(encoding="utf-8"),
     "HELPER": base64.b64encode(helper.encode("utf-8")).decode("ascii"),
+    # DrawingML preset shapes (ECMA-376), compressed; see tools/presets.py.
+    "PRESETS": base64.b64encode(zlib.compress((ROOT / "build" / "presets.json").read_bytes(), 9)).decode("ascii"),
     "PDFLIB": (NM / "pdf-lib/dist/pdf-lib.min.js").read_text(encoding="utf-8"),
     "PDFJS": (NM / "pdfjs-dist/legacy/build/pdf.min.js").read_text(encoding="utf-8"),
     "PDFJS_WORKER": (NM / "pdfjs-dist/legacy/build/pdf.worker.min.js").read_text(encoding="utf-8"),

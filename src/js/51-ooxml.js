@@ -35,7 +35,7 @@ function dropLoneSurrogates(s) {
   for (const ch of s) { const c = ch.codePointAt(0); if (c < 0xD800 || c > 0xDFFF) out += ch; }
   return out;
 }
-const xmlEsc = (s) => dropLoneSurrogates(String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xmlEsc = (s) => dropLoneSurrogates(String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const twip = (pt) => Math.round(pt * 20);
 const emu = (pt) => Math.round(pt * 12700);
 const hex6 = (c) => rgbToHex(c || [0, 0, 0]);

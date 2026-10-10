@@ -180,6 +180,11 @@ function viewMatrix(page) {
   return { m, width: r % 180 ? H : W, height: r % 180 ? W : H };
 }
 const applyM = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+// Scripts whose letters change shape with their neighbours (drawn a word at a time) and right-to-left ones (a run at a time).
+const COMPLEX_SCRIPT_RE = /[\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1780-\u17FF\u1800-\u18AF\uA8E0-\uA8FF]/;
+const RTL_RE = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const graphemeSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+const graphemes = (s) => (graphemeSeg ? Array.from(graphemeSeg.segment(s), (g) => g.segment) : Array.from(s));
 class PCanvas {
   constructor(doc, page, fonts) {
     page.node.normalize();
@@ -255,6 +260,46 @@ class PCanvas {
     this.closePath();
   }
   fill(evenOdd) { this.ops.push(evenOdd ? 'f*' : 'f'); }
+  /* Paints a gradient over the current clip, covering the box. stops: [{ pos, rgb }]. kind: 'axial' (angle in degrees,
+     clockwise from left-to-right) or 'radial' (focus: centre as fractions of the box). */
+  gradient(stops, kind, x, y, w, hgt, angle = 90, focus = null) {
+    const ctx = this.doc.context;
+    const C = (c) => (c || [0, 0, 0]).map((v) => clamp(v, 0, 1));
+    const pts = stops.length === 1 ? [stops[0], stops[0]] : stops;
+    const parts = [];
+    for (let i = 0; i < pts.length - 1; i++) parts.push(ctx.obj({ FunctionType: 2, Domain: [0, 1], C0: C(pts[i].rgb), C1: C(pts[i + 1].rgb), N: 1 }));
+    const lo = pts[0].pos, hi = pts[pts.length - 1].pos;
+    const span = hi - lo > 1e-6 ? hi - lo : 1;
+    const fn = parts.length === 1 ? parts[0] : ctx.obj({
+      FunctionType: 3, Domain: [0, 1], Functions: parts,
+      Bounds: pts.slice(1, -1).map((s) => clamp((s.pos - lo) / span, 0, 1)),
+      Encode: parts.flatMap(() => [0, 1]),
+    });
+    let dict;
+    if (kind === 'radial') {
+      const fx = x + w * (focus ? focus[0] : 0.5), fy = y + hgt * (focus ? focus[1] : 0.5);
+      const R = Math.max(...[[x, y], [x + w, y], [x, y + hgt], [x + w, y + hgt]].map(([px, py]) => Math.hypot(px - fx, py - fy)));
+      dict = { ShadingType: 3, ColorSpace: 'DeviceRGB', Coords: [fx, fy, 0, fx, fy, R], Function: fn, Extend: [true, true] };
+    } else {
+      const a = (angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+      const cx = x + w / 2, cy = y + hgt / 2;
+      const proj = [[x, y], [x + w, y], [x, y + hgt], [x + w, y + hgt]].map(([px, py]) => (px - cx) * ux + (py - cy) * uy);
+      const t0 = Math.min(...proj), t1 = Math.max(...proj);
+      // Stops between 0 and 1 cover the part of the line the gradient spans.
+      const s0 = t0 + (t1 - t0) * lo, s1 = t0 + (t1 - t0) * hi;
+      dict = { ShadingType: 2, ColorSpace: 'DeviceRGB', Coords: [cx + ux * s0, cy + uy * s0, cx + ux * s1, cy + uy * s1], Function: fn, Extend: [true, true] };
+    }
+    const ref = ctx.register(ctx.obj(dict));
+    const res = this.page.node.Resources();
+    let shd = res.get(PDFName.of('Shading'));
+    if (!shd) { shd = ctx.obj({}); res.set(PDFName.of('Shading'), shd); }
+    if (shd instanceof PDFRef) shd = ctx.lookup(shd);
+    let n = (this.shCount = (this.shCount || 0) + 1), name;
+    do { name = `Sh${n++}`; } while (shd.has(PDFName.of(name)));
+    this.shCount = n;
+    shd.set(PDFName.of(name), ref);
+    this.ops.push(`/${name} sh`);
+  }
   stroke() { this.ops.push('S'); }
   fillStroke(evenOdd) { this.ops.push(evenOdd ? 'B*' : 'B'); }
   clip(evenOdd) { this.ops.push(evenOdd ? 'W* n' : 'W n'); }
@@ -312,13 +357,17 @@ class PCanvas {
     for (const part of winSegments(text)) {
       const w = textWidth(part.text, f);
       if (part.ok) {
-        const ops = ['BT', `${this.fontKey(f.family, style)} ${fmtN(f.size)} Tf`];
-        if (f.scale && Math.abs(f.scale - 1) > 0.001) ops.push(`${fmtN(f.scale * 100)} Tz`);
+        // Text state (Tz, Tc, Tr) outlives BT/ET, so runs that change it are wrapped in q/Q.
+        const scaled = f.scale && Math.abs(f.scale - 1) > 0.001;
+        const own = scaled || f.spacing || f.render;
+        const ops = [...(own ? ['q'] : []), 'BT', `${this.fontKey(f.family, style)} ${fmtN(f.size)} Tf`];
+        if (scaled) ops.push(`${fmtN(f.scale * 100)} Tz`);
         if (f.spacing) ops.push(`${fmtN(f.spacing / (f.scale || 1))} Tc`);
         if (f.render) ops.push(`${f.render} Tr`);
         ops.push(`${(f.color || [0, 0, 0]).map(fmtN).join(' ')} rg`);
         ops.push(`1 0 0 -1 ${fmtN(cx)} ${fmtN(y)} Tm`);
         ops.push(`<${winHex(part.text)}> Tj`, 'ET');
+        if (own) ops.push('Q');
         this.ops.push(ops.join(' '));
       } else {
         this.rasterText(part.text, cx, y, w, f);
@@ -328,20 +377,53 @@ class PCanvas {
     if (f.opacity != null && f.opacity < 1) this.restore();
     return cx - x;
   }
+  /* Text the PDF fonts can't show is drawn as pictures: one per character for simple scripts and one per word
+     for scripts that join letters, each made once per document and reused. */
   rasterText(text, x, y, w, f) {
     const k = 4;
     const size = f.size;
-    const cw = Math.ceil(w * k) + 4, ch = Math.ceil(size * 1.4 * k);
-    if (cw < 2 || ch < 2) return;
-    const c = canvasFor(cw, ch);
-    const ctx = c.getContext('2d');
-    ctx.font = cssFont(f, size * k);
-    ctx.fillStyle = cssColor(f.color);
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(text, 0, size * 1.08 * k);
-    const ref = rasterXObject(this.doc, c);
-    freeCanvas(c);
-    if (ref) this.image(ref, x, y - size * 1.08, cw / k, ch / k);
+    const font = cssFont(f, size * k);
+    measureCtx.font = font;
+    const pieces = [];
+    if (RTL_RE.test(text)) pieces.push({ s: text, dx: 0 });
+    else {
+      const joined = COMPLEX_SCRIPT_RE.test(text);
+      const parts = joined ? text.split(/( +)/) : graphemes(text);
+      let dx = 0;
+      for (const s of parts) {
+        if (s && !/^ +$/.test(s)) pieces.push({ s, dx });
+        dx += measureCtx.measureText(s).width / k;
+      }
+      // Stretch to the width the line was laid out with.
+      const scale = dx > 0 ? w / dx : 1;
+      if (Math.abs(scale - 1) > 0.002) for (const p of pieces) p.dx *= scale;
+    }
+    const cache = this.doc.__rasterCache || (this.doc.__rasterCache = new Map());
+    const color = f.color || [0, 0, 0];
+    for (const p of pieces) {
+      const key = `${font}|${color.join(',')}|${p.s}`;
+      let hit = cache.get(key);
+      if (hit === undefined) {
+        measureCtx.font = font;
+        const adv = measureCtx.measureText(p.s).width;
+        const pad = Math.ceil(size * k * 0.3);
+        const cw = Math.ceil(adv) + pad * 2, ch = Math.ceil(size * 1.5 * k);
+        hit = null;
+        if (cw >= 2 && ch >= 2) {
+          const c = canvasFor(cw, ch);
+          const ctx = c.getContext('2d');
+          ctx.font = font;
+          ctx.fillStyle = '#000';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(p.s, pad, size * 1.12 * k);
+          const ref = rasterXObject(this.doc, c, color);
+          freeCanvas(c);
+          if (ref) hit = { ref, w: cw / k, h: ch / k, pad: pad / k };
+        }
+        cache.set(key, hit);
+      }
+      if (hit) this.image(hit.ref, x + p.dx - hit.pad, y - size * 1.12, hit.w, hit.h);
+    }
   }
   link(x, y, w, hgt, url) {
     if (!url || !/^(https?:|mailto:|tel:)/i.test(url)) return;
@@ -365,15 +447,18 @@ class PCanvas {
 }
 
 /* Turns a canvas into a PDF image (with transparency) without async decoding. */
-function rasterXObject(doc, canvas) {
+/* An image XObject from a canvas. solid: paint every pixel this color and keep only the canvas's alpha (for text). */
+function rasterXObject(doc, canvas, solid) {
   const w = canvas.width, hgt = canvas.height;
   const data = canvas.getContext('2d').getImageData(0, 0, w, hgt).data;
   const rgbBytes = new Uint8Array(w * hgt * 3), alphaBytes = new Uint8Array(w * hgt);
   let anyAlpha = false, anyInk = false;
+  const sc = solid ? solid.map((v) => Math.round(clamp(v, 0, 1) * 255)) : null;
   for (let i = 0, j = 0, k = 0; i < data.length; i += 4, j += 3, k++) {
     const a = data[i + 3];
     // Un-premultiply is not needed: canvas getImageData returns straight alpha.
-    rgbBytes[j] = data[i]; rgbBytes[j + 1] = data[i + 1]; rgbBytes[j + 2] = data[i + 2];
+    if (sc) { rgbBytes[j] = sc[0]; rgbBytes[j + 1] = sc[1]; rgbBytes[j + 2] = sc[2]; }
+    else { rgbBytes[j] = data[i]; rgbBytes[j + 1] = data[i + 1]; rgbBytes[j + 2] = data[i + 2]; }
     alphaBytes[k] = a;
     if (a < 255) anyAlpha = true;
     if (a) anyInk = true;
