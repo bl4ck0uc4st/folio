@@ -57,7 +57,7 @@ async function createSource(file, kind) {
     } catch (e) {
       URL.revokeObjectURL(src.url);
       const heic = /\.(heic|heif)$/i.test(src.name) || /hei[cf]/i.test(file.type);
-      toast(heic ? `This browser can't read “${src.name}”. Open the toolkit in Safari for HEIC photos.` : `Couldn't read “${src.name}” as an image.`, 'error');
+      toast(heic ? `This browser can't read “${src.name}”. Open Folio in Safari for HEIC photos.` : `Couldn't read “${src.name}” as an image.`, 'error');
       return null;
     }
   } else {

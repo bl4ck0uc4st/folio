@@ -2,7 +2,7 @@
 import base64, json, pathlib, sys, time
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = (ROOT / "dist" / "PDF-Toolkit.html").as_uri()
+APP = (ROOT / "dist" / "Folio.html").as_uri()
 src, out, fn = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 with sync_playwright() as p:
     b = p.chromium.launch(); page = b.new_page()

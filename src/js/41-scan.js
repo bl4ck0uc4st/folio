@@ -11,7 +11,7 @@ function pairToken() {
     return memoryPair || (memoryPair = randomToken(16));
   }
 }
-const helperCommand = () => `python3 ~/Downloads/pdf-toolkit-scan-helper.py ${pairToken()}`;
+const helperCommand = () => `python3 ~/Downloads/folio-scan-helper.py ${pairToken()}`;
 function helperSource() {
   const el = $('#scan-helper-src');
   return new TextDecoder().decode(base64ToBytes(el.textContent.trim()));
@@ -209,7 +209,7 @@ defineTool({
       kids.push(
         h('ol', { class: 'scan-steps' },
           h('li', null, h('strong', null, 'Save the scan helper'), h('span', null, 'A small program that lets your phone reach this Mac over Wi‑Fi. You only need to save it once.'),
-            button('Save scan helper', 'download', () => download(helperSource(), 'pdf-toolkit-scan-helper.py'), 'btn small')),
+            button('Save scan helper', 'download', () => download(helperSource(), 'folio-scan-helper.py'), 'btn small')),
           h('li', null, h('strong', null, 'Start it in Terminal'), h('span', null, 'Open Terminal (press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'Space'), ' and type Terminal), paste this, and press Return:'),
             h('div', { class: 'cmd' }, h('code', null, cmd), copyBtn)),
           h('li', { class: 'muted' }, h('strong', null, 'Scan the QR code'), h('span', null, 'It appears here as soon as the helper is running.'))),

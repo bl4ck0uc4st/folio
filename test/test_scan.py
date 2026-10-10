@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 from pypdf import PdfReader
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = (ROOT / "dist" / "PDF-Toolkit.html").as_uri()
+APP = (ROOT / "dist" / "Folio.html").as_uri()
 SFX = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -26,7 +26,7 @@ def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))
 
 
-helper = subprocess.Popen([sys.executable, str(ROOT / "dist" / "pdf-toolkit-scan-helper.py"), TOKEN], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+helper = subprocess.Popen([sys.executable, str(ROOT / "dist" / "folio-scan-helper.py"), TOKEN], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 time.sleep(1.0)
 
 try:

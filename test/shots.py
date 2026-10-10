@@ -5,7 +5,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = (ROOT / "dist" / "PDF-Toolkit.html").as_uri()
+APP = (ROOT / "dist" / "Folio.html").as_uri()
 FX = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)

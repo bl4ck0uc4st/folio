@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src http://127.0.0.1:47321 blob: data:; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>PDF Toolkit</title>
+<title>Folio</title>
 <style>
 /*@@CSS@@*/
 </style>
@@ -14,10 +14,10 @@
 <body>
 <aside class="sidebar">
   <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2443A6"/><path d="M10 6.5h8.2l5.3 5.3V25a.5.5 0 0 1-.5.5H10a.5.5 0 0 1-.5-.5V7a.5.5 0 0 1 .5-.5z" fill="#fff"/><path d="M18.2 6.5v4.8a.5.5 0 0 0 .5.5h4.8z" fill="#C9D3F2"/><path d="M12.6 15.5h7.8M12.6 18.5h7.8M12.6 21.5h4.8" stroke="#2443A6" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <svg class="brand-mark" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="currentColor"/><path class="pg" d="M9.5 6h7.6l5.4 5.4V23.4a.6.6 0 0 1-.6.6H9.5a.6.6 0 0 1-.6-.6V6.6a.6.6 0 0 1 .6-.6z"/><path class="pg" d="M17.1 6v4.8a.6.6 0 0 0 .6.6h4.8z" opacity=".55"/><path d="M11.8 15h7.4M11.8 18h7.4M11.8 21h4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     <div class="brand-text">
-      <div class="brand-name">PDF Toolkit</div>
-      <div class="brand-sub">Works offline</div>
+      <div class="brand-name">Folio</div>
+      <div class="brand-sub">PDF tools that work offline</div>
     </div>
   </div>
   <div class="mobile-bar">
@@ -26,7 +26,24 @@
   </div>
   <nav class="nav" id="nav" aria-label="Tools"></nav>
   <div class="seal">
-    <button type="button" class="stamp" id="stamp" title="How your files stay private"><b>Stays on this Mac</b><span>Files are never uploaded</span></button>
+    <button type="button" class="stamp" id="stamp" title="How your files stay private" aria-label="Stays on this Mac: files are never uploaded">
+      <svg viewBox="0 0 186 62" aria-hidden="true">
+        <defs>
+          <filter id="inked" x="-4%" y="-8%" width="108%" height="116%">
+            <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="11" result="n"/>
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d"/>
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 4.6" result="holes"/>
+            <feComposite in="d" in2="holes" operator="in"/>
+          </filter>
+        </defs>
+        <g filter="url(#inked)">
+          <rect x="2.5" y="2.5" width="181" height="57" rx="9" fill="none" stroke="currentColor" stroke-width="2.6"/>
+          <rect x="7" y="7" width="172" height="48" rx="6" fill="none" stroke="currentColor" stroke-width="1"/>
+          <text class="st-big" x="93" y="29" text-anchor="middle" fill="currentColor">STAYS ON THIS MAC</text>
+          <text class="st-small" x="93" y="46" text-anchor="middle" fill="currentColor">Files are never uploaded</text>
+        </g>
+      </svg>
+    </button>
   </div>
 </aside>
 <main class="main">

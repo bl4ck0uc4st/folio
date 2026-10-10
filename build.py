@@ -9,8 +9,8 @@ import sys
 ROOT = pathlib.Path(__file__).parent
 NM = ROOT / "node_modules"
 DIST = ROOT / "dist"
-OUT = DIST / "PDF-Toolkit.html"
-HELPER_OUT = DIST / "pdf-toolkit-scan-helper.py"
+OUT = DIST / "Folio.html"
+HELPER_OUT = DIST / "folio-scan-helper.py"
 
 if not (ROOT / "build" / "fonts.json").exists():
     subprocess.run([sys.executable, str(ROOT / "tools" / "build_fonts.py")], check=True)

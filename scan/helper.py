@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
-PDF Toolkit scan helper
+Folio scan helper
 =======================
 
-Lets your phone send photos of documents to the PDF Toolkit on this Mac,
+Lets your phone send photos of documents to the Folio on this Mac,
 over your own Wi-Fi.
 
 What it does, in plain words:
   * Your phone talks straight to this Mac. Nothing goes to the internet.
   * Photos are kept in memory only. They vanish when this window closes.
   * Only someone holding the secret codes can connect: the code inside the
-    QR code (for your phone) and your pairing code (for the toolkit).
+    QR code (for your phone) and your pairing code (for Folio).
   * It stops by itself after 30 minutes without activity.
     Press Control-C to stop it sooner.
 
-Start it from Terminal with the command the PDF Toolkit shows you:
+Start it from Terminal with the command the Folio shows you:
 
-    python3 ~/Downloads/pdf-toolkit-scan-helper.py YOUR-PAIRING-CODE
+    python3 ~/Downloads/folio-scan-helper.py YOUR-PAIRING-CODE
 
 Uses only Python's standard library. Works with Python 3.8 and newer.
 """
@@ -99,7 +99,7 @@ def say(msg):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PDFToolkitScanHelper/%d" % VERSION
+    server_version = "FolioScanHelper/%d" % VERSION
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -211,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.deny(403)
             if url.path == "/api/stop":
                 self.send(200, {"ok": True}, extra=self.cors())
-                say("Stopped from the PDF Toolkit. You can close this window.")
+                say("Stopped from the Folio. You can close this window.")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return None
             with STATE.lock:
@@ -283,9 +283,9 @@ def main():
     args = [a for a in sys.argv[1:] if a.strip()]
     token = args[0].strip() if args else ""
     if not re.fullmatch(r"[0-9a-f]{16,64}", token):
-        print("Please start the helper with the command shown in the PDF Toolkit.")
+        print("Please start the helper with the command shown in the Folio.")
         print("It includes your pairing code, like:")
-        print("    python3 ~/Downloads/pdf-toolkit-scan-helper.py 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d")
+        print("    python3 ~/Downloads/folio-scan-helper.py 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d")
         sys.exit(2)
     STATE = State(token)
     try:
@@ -297,9 +297,9 @@ def main():
     server.daemon_threads = True
     threading.Thread(target=watchdog, args=(server,), daemon=True).start()
     print()
-    print("  PDF Toolkit scan helper is running.")
+    print("  Folio scan helper is running.")
     print("  Your phone can reach this Mac at %s" % STATE.ip)
-    print("  Go back to the PDF Toolkit and scan the QR code with your phone.")
+    print("  Go back to the Folio and scan the QR code with your phone.")
     print()
     print("  Keep this window open while you scan. Press Control-C to stop.")
     print()
@@ -360,7 +360,7 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 18px calc(
 </style>
 </head>
 <body>
-<header><div class="brand">PDF Toolkit</div><div class="status" id="status"><i></i><span>Connected to __MAC__</span></div></header>
+<header><div class="brand">Folio</div><div class="status" id="status"><i></i><span>Connected to __MAC__</span></div></header>
 <div id="scan">
   <main>
     <div class="notice" id="notice" hidden></div>
@@ -378,7 +378,7 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 18px calc(
 <div class="done" id="done" hidden>
   <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
   <h1>Sent to your Mac</h1>
-  <p>Finish up in the PDF Toolkit on your Mac. You can close this page.</p>
+  <p>Finish up in the Folio on your Mac. You can close this page.</p>
   <button id="more">Scan more pages</button>
 </div>
 <script>

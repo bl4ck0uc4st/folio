@@ -1,4 +1,4 @@
-/* PDF Toolkit: offline PDF tools. Every file is processed inside this browser tab. */
+/* Folio: offline PDF tools. Every file is processed inside this browser tab. */
 'use strict';
 
 const { PDFDocument, degrees, StandardFonts, rgb, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFRef, PDFBool, PDFString, PDFHexString, PDFDict } = PDFLib;

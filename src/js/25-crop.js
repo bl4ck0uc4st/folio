@@ -38,7 +38,7 @@ const fmtLen = (pt) => `${(pt / 72).toFixed(pt / 72 >= 10 ? 1 : 2).replace(/\.?0
 defineTool({
   id: 'crop', group: 'organize', order: 5, icon: 'crop',
   name: 'Crop PDF', title: 'Crop PDF',
-  desc: 'Trim the edges of pages. Drag the frame, or let the toolkit find the white margins.',
+  desc: 'Trim the edges of pages. Drag the frame, or let Folio find the white margins.',
   blurb: 'Trim margins or cut pages down to the part you need.',
   accept: ['pdf'], multi: false, dz: 'Choose one PDF. You can crop every page the same way, or each page on its own.',
   state: { srcId: null, page: 0, mode: 'all', all: { ...FULL }, per: {} },

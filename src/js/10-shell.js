@@ -45,10 +45,11 @@ function loadPrefs() {
   S.imgOpts.orient = pick(io.orient, ['auto', 'portrait', 'landscape'], 'auto');
   S.imgOpts.margin = pick(io.margin, ['none', 'small', 'large'], 'small');
   for (const t of TOOLS) if (t.loadPrefs) { try { t.loadPrefs(PREFS[t.id] || {}, pick); } catch (e) { console.warn(e); } }
+  S.recent = Array.isArray(PREFS.recent) ? PREFS.recent.filter((id) => TOOL[id]).slice(0, 5) : [];
 }
 function savePrefs() {
   try {
-    const out = { imgOpts: S.imgOpts };
+    const out = { imgOpts: S.imgOpts, recent: S.recent || [] };
     for (const t of TOOLS) if (t.savePrefs) out[t.id] = t.savePrefs();
     localStorage.setItem(PREF_KEY, JSON.stringify(out));
   } catch { /* storage unavailable: settings just won't be remembered */ }
@@ -60,6 +61,7 @@ function go(toolId) {
   const hash = id === 'home' ? '#/' : `#/${id}`;
   if (location.hash !== hash) history.pushState(null, '', hash);
   S.tool = id;
+  if (id !== 'home') { S.recent = [id, ...(S.recent || []).filter((x) => x !== id)].slice(0, 5); savePrefs(); }
   render();
   $('#content').scrollTop = 0;
 }
@@ -88,6 +90,7 @@ function configureInput() {
 }
 function openPicker() {
   const t = TOOL[S.tool];
+  if (!t) { pickToolFirst(); return; }
   if (t && !t.accept.length) { toast('This tool works without files. Follow the steps on the page.'); return; }
   configureInput();
   const input = fileInput();
@@ -97,7 +100,8 @@ function openPicker() {
 
 let addChain = Promise.resolve();
 function addFiles(files) {
-  addChain = addChain.then(() => (S.tool === 'home' ? homeAdd(files) : addFilesNow(files, S.tool))).catch((e) => { console.error(e); toast(e.message || String(e), 'error'); });
+  if (S.tool === 'home') { pickToolFirst(); return addChain; }
+  addChain = addChain.then(() => addFilesNow(files, S.tool)).catch((e) => { console.error(e); toast(e.message || String(e), 'error'); });
   return addChain;
 }
 function listNames(items) {
@@ -162,39 +166,11 @@ async function openSources(list) {
   return out;
 }
 
-/* Files dropped on the home screen go to the tool that fits; PDFs ask what to do. */
-async function homeAdd(files) {
-  const items = [];
-  for (const f of files) items.push({ f, kind: await classify(f) });
-  const by = (k) => items.filter((x) => x.kind === k);
-  const office = [['docx', 'word2pdf'], ['pptx', 'ppt2pdf'], ['xlsx', 'xls2pdf'], ['csv', 'xls2pdf']].find(([k]) => by(k).length);
-  const unknown = items.filter((x) => !x.kind || x.kind === 'legacy');
-  if (unknown.length) explainSkipped(unknown, { title: 'The toolkit', accept: HOME_ACCEPT });
-  if (office) {
-    const [kind, toolId] = office;
-    go(toolId);
-    await addFilesNow(items.filter((x) => TOOL[toolId].accept.includes(x.kind)).map((x) => x.f), toolId);
-    if (items.some((x) => x.kind && x.kind !== kind && !(toolId === 'xls2pdf' && (x.kind === 'xlsx' || x.kind === 'csv')) && x.kind !== 'legacy')) toast('Other files were left out. Drop them on the home screen again to pick a tool.');
-    return;
-  }
-  const pdfs = by('pdf'), imgs = by('image');
-  if (!pdfs.length && imgs.length) { go('images'); await addFilesNow(imgs.map((x) => x.f), 'images'); return; }
-  if (pdfs.length && imgs.length) { go('merge'); await addFilesNow([...pdfs, ...imgs].map((x) => x.f), 'merge'); return; }
-  if (!pdfs.length) return;
-  const srcs = await openSources(pdfs);
-  if (!srcs.length) return;
-  S.home.pending = srcs;
-  render();
-}
-function chooseTool(toolId) {
-  const tool = TOOL[toolId];
-  const srcs = S.home.pending.filter((s) => tool.accept.includes(s.kind));
-  S.home.pending = [];
-  go(toolId);
-  const list = tool.multi ? srcs : srcs.slice(0, 1);
-  if (!tool.multi && srcs.length > 1) toast(`${tool.title} works on one file at a time, so it's using “${srcs[0].name}”.`);
-  for (const s of list) tool.attach(s);
-  render();
+/* The home screen is a list of tools; files go into a tool. */
+function pickToolFirst() {
+  toast('Pick a tool first, then add your files to it.', 'info', 5000);
+  const q = $('#tool-search');
+  if (q) q.focus();
 }
 
 /* ---------- Common view pieces ---------- */
@@ -268,35 +244,57 @@ const PAGE_SIZE_OPTS = [['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal'], 
 const setImgOpt = (key) => (v) => { S.imgOpts[key] = v; savePrefs(); render(); };
 
 /* ---------- Home ---------- */
+const USER_NAME = 'Vraj';
+// Other words people use for each tool, so the search finds it.
+const TOOL_WORDS = {
+  merge: 'combine join append attach', split: 'extract delete remove pages separate', organize: 'reorder arrange sort move pages',
+  rotate: 'turn sideways landscape', crop: 'trim cut margins', edit: 'text annotate notes highlight whiteout redact draw',
+  sign: 'signature initials date fill', numbers: 'page numbering footer', compress: 'shrink reduce smaller size email',
+  images: 'jpeg png photo picture screenshot heic image', scan: 'phone camera paper document', word2pdf: 'docx doc', ppt2pdf: 'pptx slides presentation keynote',
+  xls2pdf: 'xlsx csv spreadsheet sheet table', toimg: 'jpeg png picture image export', pdf2word: 'docx doc editable', pdf2ppt: 'pptx slides presentation', pdf2excel: 'xlsx csv spreadsheet table',
+};
+function greeting() {
+  const hr = new Date().getHours();
+  const part = hr < 5 ? 'Hello' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : hr < 22 ? 'Good evening' : 'Hello';
+  return `${part}, ${USER_NAME}.`;
+}
+function filterTools(q) {
+  const dir = $('.directory');
+  if (!dir) return;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  dir.classList.toggle('filtering', words.length > 0);
+  let shown = 0;
+  for (const card of $$('.tool-card', dir)) {
+    const t = TOOL[card.dataset.tool];
+    const hay = `${t.name} ${t.blurb || ''} ${t.desc || ''} ${TOOL_WORDS[t.id] || ''}`.toLowerCase();
+    const hit = words.every((w) => hay.includes(w));
+    card.classList.toggle('miss', !hit);
+    if (hit) shown++;
+  }
+  for (const g of $$('.tool-group', dir)) g.classList.toggle('empty', !$$('.tool-card:not(.miss)', g).length);
+  $('#no-match').hidden = shown > 0 || !words.length;
+}
 function homeView() {
-  const pending = S.home.pending.filter((s) => sources.has(s.id));
-  const choosing = pending.length > 0;
-  const hero = choosing
-    ? h('section', { class: 'hero choosing' },
-      h('div', { class: 'hero-text' },
-        h('h1', null, pending.length === 1 ? `What should happen to “${pending[0].name}”?` : `What should happen to these ${pending.length} PDFs?`),
-        h('p', null, pending.map((s) => `${s.name} (${plural(s.pages, 'page')})`).join(', ')),
-        h('div', { class: 'hero-actions' }, button('Cancel', null, () => { S.home.pending = []; render(); }, 'btn'))))
-    : h('section', { class: 'hero', onclick: (e) => { if (!e.target.closest('button, a')) openPicker(); } },
-      h('div', { class: 'hero-art', html: DZ_ART }),
-      h('div', { class: 'hero-text' },
-        h('h1', null, 'Drop a file to get started'),
-        h('p', null, 'PDFs, Word, PowerPoint and Excel files, or photos. Everything happens here on your Mac. Nothing gets uploaded.'),
-        h('div', { class: 'hero-actions' },
-          h('button', { type: 'button', class: 'btn primary', onclick: openPicker }, 'Choose files…'),
-          h('span', { class: 'dz-kbd' }, 'or press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'O')))));
+  const search = h('input', {
+    id: 'tool-search', type: 'search', placeholder: 'Find a tool', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Find a tool',
+    oninput: (e) => filterTools(e.target.value),
+    onkeydown: (e) => {
+      if (e.key === 'Escape') { e.target.value = ''; filterTools(''); }
+      if (e.key === 'Enter') { const first = $('.directory .tool-card:not(.miss)'); if (first && e.target.value.trim()) go(first.dataset.tool); }
+    },
+  });
+  const head = h('header', { class: 'home-head' },
+    h('div', null,
+      h('h1', null, greeting()),
+      h('p', null, 'Pick a tool to get started. Your files are opened and saved right here on this Mac.')),
+    h('label', { class: 'search' }, h('span', { html: ICON.search || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' }), search));
+  const recentIds = (S.recent || []).filter((id) => TOOL[id]).slice(0, 4);
+  const recent = recentIds.length ? h('div', { class: 'recent' }, h('span', { class: 'recent-label' }, 'Recently used'),
+    recentIds.map((id) => h('button', { type: 'button', class: 'recent-chip', onclick: () => go(id) }, toolIcon(TOOL[id], true), TOOL[id].name))) : null;
   const sections = GROUPS.map((g) => {
     const tools = orderedTools().filter((t) => t.group === g.id);
-    const list = tools.map((t) => {
-      const ok = !choosing || t.accept.includes('pdf');
-      return h('button', {
-        type: 'button',
-        class: 'tool-card' + (ok ? '' : ' off'),
-        disabled: !ok,
-        'data-tool': t.id,
-        onclick: () => (choosing ? chooseTool(t.id) : go(t.id)),
-      }, toolIcon(t, true), h('span', { class: 'tc-text' }, h('span', { class: 'tc-name' }, t.name), h('span', { class: 'tc-desc' }, t.blurb || t.desc)));
-    });
+    const list = tools.map((t) => h('button', { type: 'button', class: 'tool-card', 'data-tool': t.id, onclick: () => go(t.id) },
+      toolIcon(t, true), h('span', { class: 'tc-text' }, h('span', { class: 'tc-name' }, t.name), h('span', { class: 'tc-desc' }, t.blurb || t.desc))));
     return h('section', { class: 'tool-group', 'data-group': g.id }, h('h2', null, g.name), h('div', { class: 'tool-list' }, list));
   });
   // Four columns: Organize | Edit & sign + Optimize | Convert to PDF | Convert from PDF
@@ -304,15 +302,16 @@ function homeView() {
   const cols = [0, 1, 2, 3].map(() => h('div', { class: 'dir-col' }));
   GROUPS.forEach((g, i) => cols[colOf[g.id]].append(sections[i]));
   return {
-    content: h('div', { class: 'home' }, hero, h('div', { class: 'directory' + (choosing ? ' choosing' : '') }, cols),
-      h('p', { class: 'home-foot' }, 'Tip: in any tool, press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'O'), ' to add files, or just drag them in.')),
+    content: h('div', { class: 'home' }, head, recent, h('div', { class: 'directory' }, cols),
+      h('p', { class: 'no-match', id: 'no-match', hidden: true }, 'No tool matches that. Try a word like “merge”, “sign” or “Word”.'),
+      h('p', { class: 'home-foot' }, 'Inside a tool, drag files in or press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'O'), '. Press ', h('kbd', null, '/'), ' here to search.')),
   };
 }
 
 /* ---------- Garbage collection ---------- */
 /* Frees files that no tool uses any more, so long sessions with big scans stay quick. */
 function collectGarbage() {
-  const live = new Set(S.home.pending.map((s) => s.id));
+  const live = new Set();
   for (const t of TOOLS) if (t.live) for (const id of t.live()) live.add(id);
   for (const [id, src] of sources) {
     if (live.has(id)) continue;
@@ -365,9 +364,9 @@ function render() {
   const barEl = $('#bar');
   barEl.replaceChildren(...(v.bar ? [v.bar] : []));
   barEl.hidden = !v.bar;
-  $('#drop-target').textContent = t ? t.title : 'the toolkit';
+  $('#drop-target').textContent = t ? t.title : '';
   $('#mobile-title').textContent = t ? t.name : 'All tools';
-  document.title = t ? `${t.title} – PDF Toolkit` : 'PDF Toolkit';
+  document.title = t ? `${t.title} – Folio` : 'Folio';
   configureInput();
   collectGarbage();
   if (v.after) v.after();
@@ -400,7 +399,7 @@ function init() {
   const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
   let depth = 0;
   const overlay = $('#drop-overlay');
-  const accepts = () => !TOOL[S.tool] || TOOL[S.tool].accept.length > 0;
+  const accepts = () => !!TOOL[S.tool] && TOOL[S.tool].accept.length > 0;
   const showOverlay = (on) => { overlay.hidden = !on || !accepts(); document.body.classList.toggle('dragging', on); };
   let dragWatch = null;
   window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); if (++depth === 1) showOverlay(true); });
@@ -437,6 +436,13 @@ function init() {
     const t = TOOL[S.tool];
     if (t && t.onKey && t.onKey(e, { mod, typing })) return;
     if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); openPicker(); }
+    // Find a tool: "/" on the home screen, Command-K anywhere.
+    if ((mod && e.key.toLowerCase() === 'k') || (!t && !typing && e.key === '/')) {
+      e.preventDefault();
+      if (t) go('home');
+      const q = $('#tool-search');
+      if (q) { q.focus(); q.select(); }
+    }
   });
   window.addEventListener('beforeunload', (e) => {
     // Unsaved edits would be lost on reload.

@@ -52,7 +52,7 @@ function docPropsXml(title, app) {
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   return {
     'docProps/core.xml': XML_HEAD + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-      `<dc:title>${xmlEsc(title)}</dc:title><dc:creator>PDF Toolkit</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`,
+      `<dc:title>${xmlEsc(title)}</dc:title><dc:creator>Folio</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`,
     'docProps/app.xml': XML_HEAD + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${xmlEsc(app)}</Application></Properties>`,
   };
 }
@@ -134,7 +134,7 @@ class DocxWriter {
       'word/styles.xml': styles,
       'word/settings.xml': settings,
       'word/_rels/document.xml.rels': relsXml(this.rels),
-      ...docPropsXml(title, 'PDF Toolkit'),
+      ...docPropsXml(title, 'Folio'),
     };
     for (const m of this.media) files[`word/media/${m.name}`] = m.bytes;
     return zipPackage(files);
@@ -481,7 +481,7 @@ function buildPptx(slides, title) {
     'ppt/presProps.xml': XML_HEAD + `<p:presentationPr ${PNS}/>`,
     'ppt/viewProps.xml': XML_HEAD + `<p:viewPr ${PNS}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`,
     'ppt/tableStyles.xml': XML_HEAD + `<a:tblStyleLst xmlns:a="${NS.a}" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`,
-    ...docPropsXml(title, 'PDF Toolkit'),
+    ...docPropsXml(title, 'Folio'),
   });
   return zipPackage(files);
 }
@@ -624,7 +624,7 @@ function buildXlsx(sheets, title) {
     'xl/workbook.xml': XML_HEAD + `<workbook xmlns="${NS.s}" xmlns:r="${NS.r}"><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': relsXml([...sheets.map((_, i) => ({ id: `rId${i + 1}`, type: REL.sheet, target: `worksheets/sheet${i + 1}.xml` })), { id: `rId${sheets.length + 1}`, type: REL.styles, target: 'styles.xml' }]),
     'xl/styles.xml': styles,
-    ...docPropsXml(title, 'PDF Toolkit'),
+    ...docPropsXml(title, 'Folio'),
   };
   sheetXml.forEach((x, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = x; });
   return zipPackage(files);

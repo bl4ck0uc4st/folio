@@ -4,8 +4,8 @@ const MARGIN = { none: 0, small: 18, large: 40 };
 
 async function newDoc() {
   const out = await PDFDocument.create();
-  out.setProducer('PDF Toolkit (offline)');
-  out.setCreator('PDF Toolkit');
+  out.setProducer('Folio (offline PDF tools)');
+  out.setCreator('Folio');
   return out;
 }
 

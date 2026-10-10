@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 from pypdf import PdfReader
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = (ROOT / "dist" / "PDF-Toolkit.html").as_uri()
+APP = (ROOT / "dist" / "Folio.html").as_uri()
 FX = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(sys.argv[2])
 SHOTS = OUT / "shots"
