@@ -2,6 +2,27 @@
 
 PDF tools that run entirely on your Mac. Folio is one HTML file: open it in Safari or Chrome and merge, split, sign, edit and convert documents without uploading anything. The page's security settings block every network connection, so your files never leave your computer.
 
+![Folio home screen](docs/screenshots/home.png)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/sign.png" alt="Sign PDF"></td>
+    <td><img src="docs/screenshots/edit.png" alt="Edit PDF in dark mode"></td>
+  </tr>
+  <tr>
+    <td align="center">Sign PDF</td>
+    <td align="center">Edit PDF (dark mode)</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/merge.png" alt="Merge PDF"></td>
+    <td><img src="docs/screenshots/scan.png" alt="Scan to PDF with your phone"></td>
+  </tr>
+  <tr>
+    <td align="center">Merge PDF</td>
+    <td align="center">Scan to PDF with your phone</td>
+  </tr>
+</table>
+
 ## Use it
 
 1. Download [`dist/Folio.html`](dist/Folio.html) (on GitHub, open it and choose **Download raw file**).
