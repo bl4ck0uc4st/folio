@@ -14,6 +14,10 @@
 BASE="${FOLIO_UPDATE_BASE:-https://raw.githubusercontent.com/bl4ck0uc4st/folio/}"
 case "$BASE" in */) ;; *) BASE="$BASE/" ;; esac
 
+case "$BASE" in
+  https://raw.githubusercontent.com/bl4ck0uc4st/folio/|http://127.0.0.1:[0-9]*/) ;;
+  *) echo "Unknown release source. Nothing was changed." >&2; exit 1 ;;
+esac
 TMP_HTML=""
 TMP_HELPER=""
 trap 'rm -f "$TMP_HTML" "$TMP_HELPER"' EXIT
@@ -43,9 +47,12 @@ page_version() {
   head -c 16384 "$1" | LC_ALL=C grep -a -o '<meta name="folio-version" content="[0-9][0-9.]*"' | head -n 1 | sed 's/.*content="//; s/"$//'
 }
 
-# 1.12.3 -> 1012003, so versions compare as plain numbers.
-version_number() {
-  printf '%s\n' "$1" | awk -F. '{ printf "%d\n", ($1 * 1000000) + ($2 * 1000) + $3 }'
+newer() {
+  awk -v x="$1" -v y="$2" 'BEGIN {
+    split(x, a, "[.]"); split(y, b, "[.]");
+    for (i=1; i<=3; ++i) if (a[i]+0 != b[i]+0) exit !(a[i]+0 > b[i]+0);
+    exit 1
+  }'
 }
 
 # A "name": "text" value from version.json.
@@ -55,15 +62,6 @@ info() {
 
 valid_version() { printf '%s\n' "$1" | LC_ALL=C grep -E -q '^[0-9]+\.[0-9]+\.[0-9]+$'; }
 valid_sha() { printf '%s\n' "$1" | LC_ALL=C grep -E -q '^[0-9a-f]{64}$'; }
-# Downloads must come from Folio's own folder on GitHub (or the test server).
-ours() {
-  case "$1" in
-    *..*|*%2[eE]*) return 1 ;;
-    "$BASE"*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 cd "$(dirname "$0")" || { say "Couldn't open the folder this updater is in."; finish 1; }
 
 say "Update Folio"
@@ -78,9 +76,13 @@ if [ ! -f "Folio.html" ]; then
   finish 1
 fi
 
+if [ -L "Folio.html" ] || [ -L "folio-scan-helper.py" ] || [ -L "Older versions" ]; then
+  say "Update a local copy of the Folio folder. Linked files were left alone."
+  finish 1
+fi
 CURRENT="$(page_version Folio.html)"
 if [ -z "$CURRENT" ]; then
-  if head -c 16384 Folio.html | LC_ALL=C grep -a -q -E '<title>(Folio|PDF Toolkit)</title>'; then
+  if head -c 16384 Folio.html | LC_ALL=C grep -a -q -E '<title>(Folio|Folio for Mac|PDF Toolkit)</title>'; then
     CURRENT="1.0.0" # the first release didn't write its version into the file
   else
     say "The Folio.html in this folder doesn't look like Folio, so it was left alone."
@@ -90,7 +92,7 @@ fi
 say "Your Folio: version $CURRENT"
 say "Checking GitHub for a newer version..."
 
-INFO="$(curl -fsSL --connect-timeout 15 --max-time 60 "${BASE}main/version.json" 2>/dev/null)"
+INFO="$(curl -q -fsS --max-filesize 32768 --connect-timeout 15 --max-time 60 "${BASE}main/version.json" 2>/dev/null)"
 status=$?
 if [ "$status" -ne 0 ] || [ -z "$INFO" ]; then
   say ""
@@ -108,16 +110,20 @@ HTML_URL="$(info html_url)"
 HTML_SHA="$(info html_sha256 | tr 'A-F' 'a-f')"
 HELPER_URL="$(info helper_url)"
 HELPER_SHA="$(info helper_sha256 | tr 'A-F' 'a-f')"
-if ! valid_version "$LATEST" || ! valid_sha "$HTML_SHA" || ! ours "$HTML_URL"; then
+if printf '%s' "$INFO" | grep -Eq '"paused"[[:space:]]*:[[:space:]]*true'; then
+  say "Updates are paused. No changes were made."
+  finish 0
+fi
+if [ "$(info app)" != "Folio" ] || ! valid_version "$LATEST" || ! valid_sha "$HTML_SHA" || [ "$HTML_URL" != "${BASE}v$LATEST/dist/Folio.html" ]; then
   say ""
   say "The update information from GitHub didn't look right, so nothing was changed."
   say "Please try again later."
   finish 1
 fi
 
-if [ "$(version_number "$LATEST")" -le "$(version_number "$CURRENT")" ]; then
+if ! newer "$LATEST" "$CURRENT"; then
   say ""
-  say "Folio is up to date. Version $CURRENT is the newest."
+  say "Folio is up to date. No newer release was found."
   finish 0
 fi
 
@@ -128,7 +134,7 @@ if ! TMP_HTML="$(mktemp ".Folio-update-XXXXXX")"; then
   say "like Documents, and try again."
   finish 1
 fi
-if ! curl -fsSL --connect-timeout 15 --max-time 900 -o "$TMP_HTML" "$HTML_URL"; then
+if ! curl -q -fsS --max-filesize 33554432 --connect-timeout 15 --max-time 900 -o "$TMP_HTML" "$HTML_URL"; then
   say ""
   say "The download didn't finish. Check your internet connection and try again."
   say "Nothing was changed."
@@ -142,19 +148,36 @@ if [ "$(sha256_of "$TMP_HTML")" != "$HTML_SHA" ] || [ "$(page_version "$TMP_HTML
   finish 1
 fi
 
-# The scan helper, if it's here: same checks; a problem with it doesn't stop the update.
+# Check the scanner before replacing either file.
 HELPER_OK=""
-if [ -f "folio-scan-helper.py" ] && valid_sha "$HELPER_SHA" && ours "$HELPER_URL"; then
+if [ -f "folio-scan-helper.py" ] && [ -n "$HELPER_URL" ]; then
+  if ! valid_sha "$HELPER_SHA" || [ "$HELPER_URL" != "${BASE}v$LATEST/dist/folio-scan-helper.py" ]; then
+    say "The scanner release information did not match. Nothing was changed."
+    finish 1
+  fi
   if TMP_HELPER="$(mktemp ".Folio-helper-XXXXXX")" &&
-    curl -fsSL --connect-timeout 15 --max-time 300 -o "$TMP_HELPER" "$HELPER_URL" &&
+    curl -q -fsS --max-filesize 1048576 --connect-timeout 15 --max-time 300 -o "$TMP_HELPER" "$HELPER_URL" &&
     [ "$(sha256_of "$TMP_HELPER")" = "$HELPER_SHA" ]; then
     HELPER_OK=1
+  else
+    say "The scanner did not pass verification. Nothing was changed."
+    finish 1
   fi
 fi
 
-if ! { mkdir -p "Older versions" && cp -p "Folio.html" "Older versions/Folio $CURRENT.html"; }; then
+BACKUP="Older versions/Folio $CURRENT.html"
+SCAN_BACKUP="Older versions/Folio $CURRENT scanner.py"
+if [ -e "$BACKUP" ] || [ -L "$BACKUP" ] || [ -e "$SCAN_BACKUP" ] || [ -L "$SCAN_BACKUP" ]; then
+  BACKUP="Older versions/Folio $CURRENT-$$.html"
+  SCAN_BACKUP="Older versions/Folio $CURRENT-$$ scanner.py"
+fi
+if ! { mkdir -p "Older versions" && cp -p "Folio.html" "$BACKUP" && [ "$(sha256_of "$BACKUP")" = "$(sha256_of Folio.html)" ]; }; then
   say ""
   say "Couldn't keep a backup of your current Folio, so nothing was changed."
+  finish 1
+fi
+if [ -n "$HELPER_OK" ] && ! cp -p "folio-scan-helper.py" "$SCAN_BACKUP"; then
+  say "Could not back up the scanner. Nothing was replaced."
   finish 1
 fi
 chmod 644 "$TMP_HTML"
@@ -166,7 +189,11 @@ fi
 TMP_HTML=""
 if [ -n "$HELPER_OK" ]; then
   chmod 644 "$TMP_HELPER"
-  mv -f "$TMP_HELPER" "folio-scan-helper.py" && TMP_HELPER=""
+  if ! mv -f "$TMP_HELPER" "folio-scan-helper.py"; then
+    say "The app was updated but the scanner could not be replaced. The previous versions are in Older versions."
+    finish 1
+  fi
+  TMP_HELPER=""
 fi
 
 say ""

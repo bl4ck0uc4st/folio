@@ -1,0 +1,21 @@
+.scan-manual { margin-top: 16px; font-size: 13px; color: var(--muted); }
+.scan-manual details + details { margin-top: 10px; }
+.scan-manual summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+.scan-manual p { margin: 8px 0; }
+.scan-manual .cmd { margin-top: 8px; }
+.scan-pair { display: flex; align-items: center; gap: 8px; }
+.scan-pair input { min-width: 0; }
+.scan-connect .qr { max-width: 100%; }
+.scan-connect .scan-pill.off i { background: var(--faint); }
+.scan-connect:has(details[open]) { position: static; }
+@media (max-height: 800px) { .scan-connect { position: static; } }
+.scan-connect .scan-url { font-size: 11px; -webkit-user-select: all; user-select: all; }
+.adj-filter .seg { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 390px) {
+  .main[data-tool="scan"] .bar-opts .field { max-width: 100%; }
+  .main[data-tool="scan"] .bar-opts .seg { flex-wrap: wrap; }
+  .main[data-tool="scan"] .bar-opts .seg button { padding-inline: 6px; font-size: 12px; }
+}
+@media (max-width: 350px) {
+  .main[data-tool="scan"] .bar-opts .field:first-child .flabel { display: none; }
+}

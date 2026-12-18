@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://raw.githubusercontent.com/bl4ck0uc4st/folio/; base-uri 'none'; form-action 'none'">
+<title>Updates · Folio for Mac</title>
+<style>
+  :root {color-scheme:light dark;--paper:#f6f8fc;--panel:white;--ink:#225de7;--text:#16233c;--mute:#586881;--rule:#e0e6ef;--on:#fff}
+  @media (prefers-color-scheme:dark){:root{--paper:#090f1d;--panel:#101a2c;--ink:#66f0e9;--text:#edf4ff;--mute:#b0bed7;--rule:#223350;--on:#092131}}
+  :root[data-theme=dark]{color-scheme:dark;--paper:#090f1d;--panel:#101a2c;--ink:#66f0e9;--text:#edf4ff;--mute:#b0bed7;--rule:#223350;--on:#092131}
+  :root[data-theme=light]{color-scheme:light;--paper:#f6f8fc;--panel:#fff;--ink:#225de7;--text:#16233c;--mute:#586881;--rule:#e0e6ef;--on:#fff}
+  *{box-sizing:border-box}
+  body{background:var(--paper);color:var(--text);font:15px/1.55 -apple-system,BlinkMacSystemFont,Arial,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;padding:18px}
+  main{width:min(100%,526px);background:var(--panel);border:1px solid var(--rule);border-radius:18px;padding:clamp(22px,6vw,38px);box-shadow:0 12px 38px #172a240a}
+  header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+  a{color:var(--ink);text-underline-offset:3px}
+  header a{display:inline-flex;align-items:center;gap:9px;font:700 24px/1 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--text);text-decoration:none}
+  svg{width:31px;color:var(--ink)}
+  header span{color:var(--mute);font-size:12px;margin-left:auto}
+  h1{font:600 clamp(24px,5vw,30px)/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.02em;margin:32px 0 12px}
+  p{margin:0;color:var(--mute)}
+  #steps{font-size:14px;margin-top:12px}
+  nav{margin:24px 0 28px}
+  button{border-radius:8px;padding:10px 16px;color:var(--on);font:600 14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:var(--ink);border:1px solid var(--ink);cursor:pointer}
+  button:hover,header a:hover{opacity:.84}
+  :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+  .secondary{background:transparent;color:var(--ink);border-color:var(--rule)}
+  aside{border-top:1px solid var(--rule);padding-top:19px;font-size:13px;color:var(--mute)}
+  aside strong{color:var(--text)}
+  footer{font-size:13px;color:var(--mute);justify-content:space-between;margin-top:18px}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a href="https://github.com/bl4ck0uc4st/folio" target="_blank" rel="noopener noreferrer" aria-label="Folio for Mac on GitHub (opens in a new tab)">
+      /*@@LOGO@@*/Folio
+    </a>
+    <span id="version">Mac updates</span>
+  </header>
+  <section role="status" aria-live="polite">
+    <h1 id="heading">Checking for updates…</h1>
+    <p id="detail">Looking for a newer release on GitHub.</p>
+    <p id="steps" hidden></p>
+  </section>
+  <nav aria-label="Update actions">
+    <button id="install" hidden>Update now</button>
+    <button id="save" class="secondary" hidden>Download verified copy</button>
+    <button id="open">Open Folio</button>
+    <button id="retry" class="secondary" hidden>Check again</button>
+  </nav>
+  <aside><strong>Your PDFs stay on this Mac.</strong> You’re using the offline version. This page only checks GitHub for new features and fixes. It never uploads PDFs, scans, signatures or your Mac’s name.</aside>
+  <footer>
+    <span>Made by <a href="https://github.com/bl4ck0uc4st" target="_blank" rel="noopener noreferrer">Vraj Patel</a></span>
+    <a href="https://github.com/bl4ck0uc4st/folio" target="_blank" rel="noopener noreferrer">View project</a>
+  </footer>
+</main>
+<script>
+'use strict';
+const BUNDLED_VERSION = "@@FOLIO_VERSION@@";
+const APP = 'Folio.html';
+const FEED = 'https://raw.githubusercontent.com/bl4ck0uc4st/folio/';
+const LIMIT = 32 * 1024 * 1024;
+const OFFLINE_POLICY = /*@@POLICY@@*/;
+const validVersion = value => typeof value === 'string' && /^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(value);
+function newer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) > 0;
+}
+async function digest(bytes) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2,'0')).join('');
+}
+function validateRelease(info) {
+  const v = info?.version;
+  if (info?.app !== 'Folio' || !validVersion(v) || info.paused ||
+      typeof info.summary !== 'string' || info.summary.length > 500 ||
+      !Number.isInteger(info.html_size) || info.html_size < 1 || info.html_size > LIMIT ||
+      !/^[a-f0-9]{64}$/.test(info.html_sha256) || info.html_url !== FEED + 'v' + v + '/dist/' + APP) {
+    throw Error('The release details do not match Folio for Mac.');
+  }
+  return info;
+}
+// The only requests are for the Mac feed and a numeric version tag in this project.
+async function readGitHub(path, limit, timeout) {
+  if (path !== 'main/version.json' && !/^v\d+\.\d+\.\d+\/dist\/Folio\.html$/.test(path)) throw Error('Unknown update file.');
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), timeout);
+  try {
+    const response = await fetch(FEED + path, {cache:'no-store', redirect:'error',
+      credentials:'omit', referrerPolicy:'no-referrer', signal:stop.signal});
+    if (response.status === 404 && path === 'main/version.json') throw Error('unpublished');
+    if (response.status !== 200 || !response.body) throw Error('Update unavailable.');
+    const stream = response.body.getReader();
+    const bytes = new Uint8Array(limit);
+    let offset = 0;
+    while (true) {
+      const {value, done} = await stream.read();
+      if (done) break;
+      if (offset + value.length > limit) {
+        await stream.cancel();
+        throw Error('Unexpected download size.');
+      }
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+    return bytes.subarray(0, offset);
+  } finally { clearTimeout(timer); }
+}
+function pageVersion(bytes) {
+  const head = new TextDecoder().decode(bytes.subarray(0,8192));
+  const version = head.match(/<meta name="folio-version" content="([^"]+)">/)?.[1];
+  if (!head.startsWith('<!doctype html>') || !head.includes(OFFLINE_POLICY) ||
+      !head.includes('<title>Folio for Mac</title>') || !validVersion(version)) {
+    throw Error('The page does not match the Folio for Mac format. No update was installed.');
+  }
+  return version;
+}
+async function readPage(handle) {
+  const file = await handle.getFile();
+  if (!file.size || file.size > LIMIT) throw Error('Unexpected local page size.');
+  return new Uint8Array(await file.arrayBuffer());
+}
+async function writePage(handle, data) {
+  const writer = await handle.createWritable({mode:'exclusive'});
+  try { await writer.write(data); await writer.close(); }
+  catch (error) { await writer.abort().catch(() => {}); throw error; }
+}
+async function exists(dir, name, directory = false) {
+  try {
+    if (directory) await dir.getDirectoryHandle(name);
+    else await dir.getFileHandle(name);
+    return true;
+  } catch (err) {
+    if (err.name === 'NotFoundError') return false;
+    if (err.name === 'TypeMismatchError') return true;
+    throw err;
+  }
+}
+// Only write the known HTML page and its backup. Never execute the downloaded data.
+async function installPage(dir, info, report) {
+  validateRelease(info);
+  if (await exists(dir, '.git', true)) throw Error('Select the extracted Folio folder, not a source checkout.');
+  if (!(await exists(dir, APP))) throw Error('Choose the folder containing Folio.html.');
+  const handle = await dir.getFileHandle(APP);
+  const original = await readPage(handle);
+  const previous = pageVersion(original);
+  if (!newer(info.version, previous)) throw Error('That folder already has this version or a newer one.');
+  const oldHash = await digest(original);
+  report('Downloading and checking the new PDF page…');
+  const page = await verifiedCopy(info);
+  report('Saving a backup and updating Folio…');
+  const name = 'Folio-backup-' + previous + '-' + crypto.randomUUID();
+  const backup = await dir.getDirectoryHandle(name, {create:true});
+  const saved = await backup.getFileHandle(APP, {create:true});
+  await writePage(saved,original);
+  if (await digest(await readPage(saved)) !== oldHash) throw Error('Could not verify the backup. Update stopped.');
+  try {
+    const current = await dir.getFileHandle(APP);
+    if (!(await current.isSameEntry(handle)) || await digest(await readPage(current)) !== oldHash) {
+      throw Error('Folio changed during the update. Check again.');
+    }
+    await writePage(current,page);
+    if (await digest(await readPage(current)) !== info.html_sha256) throw Error('Could not verify the installed page.');
+  } catch (err) {
+    throw Error('The update did not finish. The previous page is saved in ' + name + '. ' + err.message);
+  }
+  return name;
+}
+
+async function verifiedCopy(info) {
+  validateRelease(info);
+  const data = await readGitHub('v' + info.version + '/dist/' + APP, info.html_size, 60000);
+  if (data.length !== info.html_size || await digest(data) !== info.html_sha256 || pageVersion(data) !== info.version) {
+    throw Error('This download failed verification. Your original file is unchanged.');
+  }
+  return data;
+}
+const params = new URLSearchParams(location.hash.slice(1));
+const startup = params.get('startup') === '1';
+const localApp = new URL(APP, location.href);
+if (startup && params.get('mac')) localApp.hash = '/?mac=' + encodeURIComponent(params.get('mac').slice(0,80));
+if (['dark','light'].includes(params.get('theme'))) document.documentElement.dataset.theme = params.get('theme');
+try { history.replaceState(null, '', location.pathname); } catch { /* local URL */ }
+const storageKey = 'folio/installed/' + location.pathname;
+let installed = BUNDLED_VERSION;
+// This hint is only for prompts. The selected page itself is checked before every write.
+try {
+  const hint = localStorage.getItem(storageKey);
+  if (validVersion(hint) && newer(hint, installed)) installed = hint;
+} catch { /* File storage may be unavailable in private browsing. */ }
+if (validVersion(params.get('version'))) installed = params.get('version');
+const el = id => document.getElementById(id);
+const openApp = () => location.replace(localApp.href);
+function display(heading, detail, steps='', mode='ready') {
+  el('version').textContent = 'Folio for Mac ' + installed;
+  el('heading').textContent = heading;
+  el('detail').textContent = detail;
+  el('steps').hidden = !steps;
+  el('steps').textContent = steps;
+  el('install').hidden = mode !== 'offer';
+  el('save').hidden = mode !== 'save' && mode !== 'offer';
+  el('open').hidden = mode === 'writing';
+  el('open').textContent = ['offer','save'].includes(mode) ? 'Later' : 'Open Folio';
+  el('open').className = mode === 'offer' ? 'secondary' : '';
+  el('retry').hidden = mode !== 'ready';
+}
+async function check(onStartup) {
+  display('Checking for updates…', 'Looking for a newer release on GitHub.', '', 'checking');
+  let info;
+  try {
+    const data = await readGitHub('main/version.json', 32768, onStartup ? 3000 : 12000);
+    const release = JSON.parse(new TextDecoder().decode(data));
+    if (release?.app === 'Folio' && release.paused === true) {
+      if (onStartup) return openApp();
+      display('Updates are paused', 'You can keep using your offline copy. Nothing was installed.');
+      return;
+    }
+    info = validateRelease(release);
+  } catch (error) {
+    if (onStartup) return openApp();
+    if (error.message === 'unpublished') {
+      display('No update feed yet', 'The Mac project has no published update feed. Your copy is unchanged and works offline.');
+    } else {
+      display('Couldn’t check for updates', 'GitHub is unavailable or the release information is invalid. You can keep using Folio offline.');
+    }
+    return;
+  }
+  if (!newer(info.version,installed)) {
+    if (onStartup) return openApp();
+    display(info.version === installed ? 'Folio is up to date' : 'You’re ahead of the latest release',
+      'You have ' + installed + '. The published version is ' + info.version + '.');
+    return;
+  }
+  const heading = 'Folio ' + info.version + ' is available';
+  if (!crypto.subtle) {
+    display(heading, info.summary, 'Open Update Folio.command in Finder to verify, back up and install the release.');
+    return;
+  }
+  el('save').onclick = async () => {
+    try {
+      display('Verifying download…', 'Checking the release version and SHA-256 fingerprint.', '', 'writing');
+      const bytes = await verifiedCopy(info);
+      const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+      const link = document.createElement('a');
+      link.href = url; link.download = APP; document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      display('Verified copy ready', 'Check your downloads. Save your work, keep a backup of the old Folio.html, then put the new file in its place.',
+        'Your current file has not been changed.');
+    } catch (error) { display('Update stopped', error.message); }
+  };
+  if (!window.showDirectoryPicker || !crypto.randomUUID) {
+    display(heading, info.summary, 'Download a checked copy, or open Update Folio.command in Finder to keep a backup and update your scanner too.', 'save');
+    return;
+  }
+  display(heading, info.summary,
+    'Save your work. Choose Update now, then select your extracted Folio folder. The updater backs up and replaces only Folio.html.', 'offer');
+  el('install').onclick = async () => {
+    let folder;
+    try { folder = await window.showDirectoryPicker({mode:'readwrite', id:'folio-update'}); }
+    catch (err) {
+      if (err.name !== 'AbortError') display('Folder unavailable', 'Allow access only to the extracted Folio folder. No changes were made.');
+      return;
+    }
+    try {
+      const backup = await installPage(folder,info, text => display('Updating Folio',text,'','writing'));
+      installed = info.version;
+      try { localStorage.setItem(storageKey, installed); } catch { /* Optional prompt cache. */ }
+      display('Folio is updated', 'The previous page is saved in ' + backup + '.',
+        'Open Folio.html in the folder you selected. Tabs that are already open keep their current version.');
+    } catch (error) {
+      display('Update stopped', error.message, 'If macOS or your browser blocks a file, leave it blocked.');
+    }
+  };
+}
+el('open').onclick = openApp;
+el('retry').onclick = () => check(false);
+function startupDue() {
+  if (!startup) return true;
+  const key = storageKey + '/lastCheck';
+  const now = Date.now();
+  for (const store of ['sessionStorage', 'localStorage']) {
+    try {
+      const elapsed = now - Number(window[store].getItem(key));
+      if (elapsed >= 0 && elapsed < 86400000) return false;
+    } catch { /* Local storage can be unavailable for file URLs. */ }
+  }
+  for (const store of ['sessionStorage', 'localStorage']) {
+    try { window[store].setItem(key, String(now)); } catch { /* The Mac launcher also limits checks. */ }
+  }
+  return true;
+}
+if (location.protocol !== 'file:') display('Open your local copy', 'Extract the Mac ZIP, then open Update Folio.html from Finder.');
+else if (startupDue()) check(startup);
+else openApp();
+</script>
+</body>
+</html>

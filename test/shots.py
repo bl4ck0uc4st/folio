@@ -15,6 +15,10 @@ H = int(sys.argv[5]) if len(sys.argv) > 5 else 860
 
 SCENES = {
     "home": (None, []),
+    "reader": ("reader", ["a.pdf"]),
+    "lock": ("lock", ["a.pdf"]),
+    "remove": ("remove", ["secret.pdf"]),
+    "xfa": ("xfa", ["xfa_sample.pdf"]),
     "merge": ("merge", ["a.pdf", "b.pdf", "photo1.jpg"]),
     "split": ("split", ["a.pdf"]),
     "rotate": ("rotate", ["a.pdf"]),
@@ -42,7 +46,7 @@ with sync_playwright() as p:
             if which and name not in which:
                 continue
             page.goto(APP + ("#/" + tool if tool else "#/"))
-            page.wait_for_selector(".nav-item")
+            page.wait_for_selector(".desk-top")
             if files:
                 page.set_input_files("#file-input", [str(FX / f) for f in files])
                 page.wait_for_timeout(1500)

@@ -18,18 +18,10 @@ const FORM_LINKS = {
   goToDestination() {}, goToPage() {}, executeNamedAction() {}, executeSetOCGState() {}, setHash() {}, cachePageRef() {},
 };
 
-/* Passwords typed this session (memory only), so a locked form isn't asked for twice: this tool opens its own
-   copy of the file, with pdf.js's form support switched on. */
-const typedPasswords = new Map();
-{
-  const ask = askPassword;
-  askPassword = (name, wrong) => ask(name, wrong).then((pw) => { if (pw != null) typedPasswords.set(name, pw); return pw; });
-}
-
 /* Opens a PDF with XFA support. With ask = false it never asks for a password; it gives up instead. */
 function openFormDoc(src, ask) {
   let cancelled = false, tries = 0;
-  const pw = src.password || typedPasswords.get(src.name);
+  const pw = src.password;
   const task = pdfjsLib.getDocument({
     data: src.bytes.slice(), password: pw || undefined, enableXfa: true,
     isEvalSupported: false, disableAutoFetch: true, disableStream: true, verbosity: 0,

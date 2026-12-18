@@ -9,3 +9,8 @@
 .ed-layer:not([data-mode="edittext"]) .ed-te:not(.pending) { box-shadow: none; background: none; }
 .ed-textarea.ed-te-input { background: rgba(255, 255, 255, .6); transition: background .15s; }
 .ed-textarea.ed-te-input.clean { background: transparent; }
+.ed-original-style { max-width: min(340px, 75vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-hitbox:not(:hover) { background: transparent; }
+.ed-page { isolation: isolate; }
+.ed-layer { z-index: auto; }
+.ed-textarea { caret-color: currentColor; }

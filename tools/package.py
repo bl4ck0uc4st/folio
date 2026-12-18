@@ -1,10 +1,10 @@
 """Release files for Folio, written after build.py makes dist/Folio.html:
 
 - dist/version.json: what installed copies of Folio read to learn about a new version (version number,
-  release notes from CHANGELOG.md, download links pinned to the release tag, SHA-256 fingerprints).
+  release notes from CHANGELOG.md, download links pinned to the version, SHA-256 fingerprints).
   tools/announce.py copies it to the repo root once the release is on GitHub.
-- dist/Update Folio.command and dist/Update Folio.bat: the updaters from updater/.
-- dist/Folio.zip: the folder people download, with Folio, the scan helper, both updaters and a read-me.
+- dist/*.command and the local browser updater from updater/.
+- dist/Folio.zip: the folder people download, with Folio, the scan helper, Mac launchers, both updaters, credits and a read-me.
 """
 import datetime
 import hashlib
@@ -12,6 +12,7 @@ import json
 import pathlib
 import re
 import stat
+import subprocess
 import sys
 import zipfile
 
@@ -63,10 +64,6 @@ def unix_lines(text):
     return text.replace("\r\n", "\n")
 
 
-def windows_lines(text):
-    return unix_lines(text).replace("\n", "\r\n")
-
-
 def main():
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     html = (DIST / "Folio.html").read_bytes()
@@ -75,7 +72,7 @@ def main():
         sys.exit("dist/Folio.html doesn't carry the version from VERSION; run build.py")
     released, summary, notes = latest_changes(version)
     sha = lambda b: hashlib.sha256(b).hexdigest()
-    tag = f"v{version}"
+    ref = f"v{version}"
     # Flat keys with unique names, so the updaters can read them without a JSON parser.
     manifest = {
         "app": "Folio",
@@ -83,26 +80,40 @@ def main():
         "released": released,
         "summary": summary,
         "notes": notes,
-        "html_url": f"{RAW}{tag}/dist/Folio.html",
+        "html_url": f"{RAW}{ref}/dist/Folio.html",
         "html_sha256": sha(html),
         "html_size": len(html),
-        "helper_url": f"{RAW}{tag}/dist/folio-scan-helper.py",
+        "helper_url": f"{RAW}{ref}/dist/folio-scan-helper.py",
         "helper_sha256": sha(helper),
         "helper_size": len(helper),
-        "release_page": f"https://github.com/{REPO}/releases/tag/{tag}",
+        "release_page": f"https://github.com/{REPO}/tree/{ref}",
+        "zip_url": f"{RAW}{ref}/dist/Folio.zip",
     }
-    (DIST / "version.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=True) + "\n", encoding="ascii", newline="\n")
 
-    command = unix_lines((UPDATER / "Update Folio.command").read_text(encoding="utf-8")).encode("utf-8")
-    bat = windows_lines((UPDATER / "Update Folio.bat").read_text(encoding="utf-8"))
-    if any(ord(c) > 126 or (ord(c) < 32 and c not in "\r\n\t") for c in bat):
-        sys.exit("updater/Update Folio.bat must be plain ASCII (Windows reads it in the console's code page)")
-    bat = bat.encode("ascii")
-    readme = windows_lines((UPDATER / "Read me.txt").read_text(encoding="utf-8")).encode("utf-8")
-    cmd_out = DIST / "Update Folio.command"
-    cmd_out.write_bytes(command)
-    cmd_out.chmod(0o755)
-    (DIST / "Update Folio.bat").write_bytes(bat)
+    # Build an independent updater that cannot access the open PDF tab.
+    update_page = (UPDATER / "Update Folio.html").read_text(encoding="utf-8")
+    policy = re.search(r'<meta http-equiv="Content-Security-Policy"[^>]*>', html[:4096].decode("utf-8", errors="ignore"))
+    if not policy or "https:" in policy[0]:
+        sys.exit("The document page must keep its local-only network policy")
+    update_page = (update_page.replace("@@FOLIO_VERSION@@", version)
+                   .replace("/*@@LOGO@@*/", (ROOT / "docs/glacier.svg").read_text(encoding="utf-8").strip())
+                   .replace("/*@@POLICY@@*/", json.dumps(policy[0])))
+    if "@@" in update_page:
+        sys.exit("Unexpanded marker in updater")
+    script = update_page.split("<script>", 1)[1].split("</script>", 1)[0]
+    subprocess.run(["node", "--check"], input=script, text=True, check=True)
+
+    contents = [("Folio.html", html, 0o644), ("folio-scan-helper.py", helper, 0o644),
+                ("Update Folio.html", update_page.encode("utf-8"), 0o644)]
+    for name in ("Start Folio.command", "Start Phone Scan.command", "Update Folio.command"):
+        data = unix_lines((UPDATER / name).read_text(encoding="utf-8")).encode("utf-8")
+        contents.append((name, data, 0o755))
+    for name in ("Read me.txt", "CREDITS.txt", "NOTICES.txt"):
+        contents.append((name, ((UPDATER if name == "Read me.txt" else ROOT) / name).read_bytes(), 0o644))
+    for name, data, mode in contents[2:]:
+        f = DIST / name
+        f.write_bytes(data)
+        f.chmod(mode)
 
     # Fixed timestamps make the zip the same every time it's built from the same files.
     stamp = tuple(int(x) for x in released.split("-")) + (12, 0, 0)
@@ -118,17 +129,14 @@ def main():
         d = entry("Folio/", stat.S_IFDIR | 0o755)
         d.external_attr |= 0x10  # MS-DOS directory flag
         z.writestr(d, b"")
-        for name, data, mode in (
-            ("Folio.html", html, 0o644),
-            ("folio-scan-helper.py", helper, 0o644),
-            ("Update Folio.command", command, 0o755),
-            ("Update Folio.bat", bat, 0o644),
-            ("Read me.txt", readme, 0o644),
-        ):
+        for name, data, mode in contents:
             info = entry("Folio/" + name, stat.S_IFREG | mode)
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data, compresslevel=9)
+    package = tmp.read_bytes()
     tmp.replace(DIST / "Folio.zip")
+    manifest.update(zip_sha256=sha(package), zip_size=len(package))
+    (DIST / "version.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=True) + "\n", encoding="ascii", newline="\n")
     print(f"wrote dist/version.json ({version}, {released}) and dist/Folio.zip ({(DIST / 'Folio.zip').stat().st_size / 1e6:.2f} MB)")
 
 

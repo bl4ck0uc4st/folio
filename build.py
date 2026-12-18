@@ -1,5 +1,6 @@
 """Bundle the toolkit into one self-contained HTML file (no network needed at runtime)."""
 import base64
+import hashlib
 import zlib
 import pathlib
 import re
@@ -31,7 +32,53 @@ for p in js_files:
     if bad:
         sys.exit(f"{p.name}: contains raw control characters {sorted(set(hex(ord(c)) for c in bad))}; write them as \\u escapes")
 
-helper = (ROOT / "scan" / "helper.py").read_text(encoding="utf-8") if (ROOT / "scan" / "helper.py").exists() else "# helper not built yet\n"
+helper = (ROOT / "scan" / "helper.py").read_text(encoding="utf-8")
+
+# Offline rebuilds use only the six pinned third-party scripts already in the
+# shipped HTML. Both paths validate every library before packaging it.
+LIBRARIES = {
+    "PDFLIB": [
+        "pdf-lib/dist/pdf-lib.min.js",
+        "2d8e83696f30f47709d9185b83772c1cbfb269d9127a5f2f079de117554cd72c"
+    ],
+    "PDFJS": [
+        "pdfjs-dist/legacy/build/pdf.min.js",
+        "978fd1b2d134a98e98966186a97777bebf87d8e770dadab1ece3687e21a5aa6c"
+    ],
+    "PDFJS_WORKER": [
+        "pdfjs-dist/legacy/build/pdf.worker.min.js",
+        "38cde5311957b86bc3669f93e7d2566de333a90055ed6635bef60d9bf00e96f2"
+    ],
+    "SORTABLE": [
+        "sortablejs/Sortable.min.js",
+        "bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76"
+    ],
+    "FFLATE": [
+        "fflate/umd/index.js",
+        "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83"
+    ],
+    "QRCODE": [
+        "qrcode-generator/qrcode.js",
+        "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780"
+    ]
+}
+offline = "--offline" in sys.argv[1:]
+if offline:
+    if not OUT.exists():
+        sys.exit("Offline rebuild needs the shipped dist/Folio.html. For a clean build use npm ci and python3 build.py.")
+    scripts = re.findall(r"<script(?: [^>]*)?>(.*?)</script>", OUT.read_text(encoding="utf-8"), re.S)
+    embedded = {hashlib.sha256(body.encode()).hexdigest(): body for body in scripts}
+
+def library(name):
+    path, expected = LIBRARIES[name]
+    if offline:
+        data = embedded.get(expected, "")
+    else:
+        data = (NM / path).read_text(encoding="utf-8")
+        data = re.sub(r"(?m)^//# sourceMappingURL=.*$", "", data)
+    if hashlib.sha256(data.encode()).hexdigest() != expected:
+        sys.exit(f"Unexpected {name} contents. Check the pinned dependency in package-lock.json.")
+    return data
 
 parts = {
     # app.css first, then any feature stylesheets in name order.
@@ -40,14 +87,22 @@ parts = {
     "HELPER": base64.b64encode(helper.encode("utf-8")).decode("ascii"),
     # DrawingML preset shapes (ECMA-376), compressed; see tools/presets.py.
     "PRESETS": base64.b64encode(zlib.compress((ROOT / "build" / "presets.json").read_bytes(), 9)).decode("ascii"),
-    "PDFLIB": (NM / "pdf-lib/dist/pdf-lib.min.js").read_text(encoding="utf-8"),
-    "PDFJS": (NM / "pdfjs-dist/legacy/build/pdf.min.js").read_text(encoding="utf-8"),
-    "PDFJS_WORKER": (NM / "pdfjs-dist/legacy/build/pdf.worker.min.js").read_text(encoding="utf-8"),
-    "SORTABLE": (NM / "sortablejs/Sortable.min.js").read_text(encoding="utf-8"),
-    "FFLATE": (NM / "fflate/umd/index.js").read_text(encoding="utf-8"),
-    "QRCODE": (NM / "qrcode-generator/qrcode.js").read_text(encoding="utf-8"),
+    "PDFLIB": library("PDFLIB"),
+    "PDFJS": library("PDFJS"),
+    "PDFJS_WORKER": library("PDFJS_WORKER"),
+    "SORTABLE": library("SORTABLE"),
+    "FFLATE": library("FFLATE"),
+    "QRCODE": library("QRCODE"),
     "APP": app,
 }
+
+parts["LOGO"] = (ROOT / "docs/glacier.svg").read_text(encoding="utf-8").strip()
+# Keep the accompanying font and library licenses with a standalone copy too.
+parts["NOTICES"] = (ROOT / "NOTICES.txt").read_text(encoding="utf-8")
+for weight, face in [(400, "regular"), (700, "bold")]:
+    font = (ROOT / "src/fonts" / f"dm-{face}.woff").read_bytes()
+    data = base64.b64encode(font).decode("ascii")
+    parts["CSS"] += f"\n@font-face{{font-family:Desk;font-weight:{weight};font-display:swap;src:url(data:font/woff;base64,{data}) format('woff')}}"
 
 html = (ROOT / "src/index.html").read_text(encoding="utf-8")
 for key, text in parts.items():
@@ -67,6 +122,7 @@ if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
 if html.count("@@FOLIO_VERSION@@") != 2:
     sys.exit("@@FOLIO_VERSION@@ should appear twice: the meta tag in src/index.html and FOLIO_VERSION in src/js/11-update.js")
 html = html.replace("@@FOLIO_VERSION@@", VERSION)
+
 
 DIST.mkdir(exist_ok=True)
 OUT.write_text(html, encoding="utf-8")

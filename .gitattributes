@@ -1,2 +1,5 @@
-*.bat text eol=crlf
 *.command text eol=lf
+*.woff binary
+*.zip binary
+dist/Folio.html text eol=lf
+dist/folio-scan-helper.py text eol=lf

@@ -1,0 +1,19 @@
+/* ---------- PDF Reader ---------- */
+.pdf-reader-header { display: flex; gap: 6px 24px; flex-wrap: wrap; align-items: center; }
+.pdf-filename { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-caution { color: var(--warn); font-size: 13px; line-height: 1.45; }
+.pdf-reader { margin: 0 auto; max-width: 960px; }
+.pdf-paper {
+  background: #fff; color-scheme: light; color: black; position: relative; isolation: isolate;
+  box-shadow: var(--sheet-shadow); overflow: hidden; margin: 0 auto;
+}
+.pdf-paper > span, .pdf-paper > p { display: block; padding: 18px; color: #4d5655; }
+.pdf-paper canvas { width: 100%; height: 100%; display: block; }
+.pdf-paper .xfaLayer { font-family: Arial, sans-serif; }
+.pdf-paper .xfaLayer :is(input, textarea, select, button):disabled { opacity: 1; color: inherit; -webkit-text-fill-color: currentColor; }
+.pdf-paper .xfaLayer :is(.xfaTextfield, .xfaSelect) { background-color: rgba(0, 54, 224, .10); }
+.pdf-paper .xfaLayer *:required { outline: none; }
+@media (max-width: 550px) {
+  .main[data-tool=reader] .bar-opts { gap: 8px; flex-basis: auto; }
+  .main[data-tool=reader] .bar-inner { gap: 8px; }
+}

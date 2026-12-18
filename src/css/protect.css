@@ -1,11 +1,19 @@
-/* ---------- Protect: Lock PDF, Unlock PDF, Add watermark ---------- */
-:root { --g-protect: #2E5B9A; }
-@media (prefers-color-scheme: dark) { :root { --g-protect: #8FB3EC; } }
-.tool-glyph.g-protect { color: var(--g-protect); }
-.pw-group { gap: 6px; }
-.pw-group .text.pw-field { width: 168px; margin: 0; }
-.pw-show { min-width: 52px; }
-.row-meta .locked { color: var(--g-protect); }
+/* ---------- Protect PDF ---------- */
+.pdf-panel {
+  background: var(--chrome); border: 1px solid var(--line); border-radius: 15px;
+  padding: clamp(16px, 3vw, 24px); display: flex; flex-direction: column; gap: 16px; min-width: 0;
+}
+.pdf-panel p, .pdf-panel .field-error { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.pdf-panel .field-error:empty { display: none; }
+.pdf-password { max-width: 475px; margin: clamp(14px, 5vh, 64px) auto; }
+.pdf-password .primary { padding: 11px 16px; }
+.pdf-info { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.pdf-info-name { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.pdf-info-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-label { display: grid; gap: 7px; font-size: 13px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
+.pdf-label input { min-width: 0; max-width: 100%; }
+.pdf-options { display: flex; gap: 10px 16px; flex-wrap: wrap; }
+.pdf-success { overflow-wrap: anywhere; }
 /* Watermark: page thumbnails with a live preview drawn over them */
 .wm-note { margin: 0 0 14px; }
 .wm-fit { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
@@ -27,6 +35,4 @@
 .wm-color::-webkit-color-swatch { border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
 .wm-imgname { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid.pages.wm-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px 14px; }
-@media (prefers-color-scheme: dark) {
-  .wm-swatches .swatch:not(.on) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
-}
+[data-theme="dark"] .wm-swatches .swatch:not(.on) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }

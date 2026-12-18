@@ -1,62 +1,74 @@
-Folio
-=====
+Folio for Mac 1.5.0   ·   Glacier
+Made by Vraj Patel
 
-Folio is a set of PDF tools in one file. It runs in your web browser and works
-without the internet. Your files never leave your computer.
+GET STARTED
+Extract the ZIP into a new folder and keep the files together.
+Double-click Folio.html to open the app in Safari or Chrome.
+Your PDF tools work offline. No installation or account is needed.
 
+Drop one PDF on Home to read it or several to merge them. You can also
+drop photos and supported Office documents. Press Command-O to choose
+files, Command-K to search tools, or / to search from Home.
+Use Light and Dark to change the theme. Click a star to save a favorite.
+The profile button changes the name in your greeting. The shield opens
+privacy details and lets you forget remembered signatures.
 
-Open Folio
-----------
-Double-click Folio.html. It opens in your browser (Safari, Chrome, Edge or Firefox).
-Keep this folder somewhere permanent, like Documents, and bookmark Folio in your browser.
+PROTECT PDF
+Lock PDF adds a password to a copy. Keep the password in a safe place.
+Unlock PDF opens a protected document in Reader for this session.
+Remove PDF Password asks for the current password and saves a separate
+copy that opens without a prompt. Enter the owner password for editing
+restrictions on a file that opens without a password. Keep the original.
+Exports from other tools may be unencrypted. Lock the result if needed.
+Changing a signed PDF can invalidate its digital signatures.
 
+SCAN FROM YOUR PHONE
+1. Connect your phone and Mac to the same trusted private Wi-Fi.
+2. Open Start Phone Scan.command in the Folio folder. This optional
+   feature needs Python 3.8 or newer on the Mac, with no extra packages.
+3. Scan the QR code in the new tab with your phone. Take photos or
+   choose images. Review, crop and reorder the pages as they arrive.
+4. Choose Create PDF and then Stop phone scanning.
+Photos travel directly over local HTTP. Keep the QR link private.
+The helper holds images in memory and stops after 30 minutes of inactivity.
+To use a tab already open in Folio, choose Pair this tab in Scan to PDF.
+You can also add photos from your Mac without running any helper.
 
-Update Folio
-------------
-When a new version is out, Folio shows a note at the top of the page (when you're
-online). To update:
+PRIVACY AND SAVING
+The document page blocks external network requests. Only the optional
+scanner on this Mac at 127.0.0.1:47321 can receive local requests.
+Your browser handles downloads. Save outside iCloud Drive or other synced
+folders to keep the results only on your Mac. Close the tab when done.
+Preferences and recent tool names stay in this browser. Signatures are
+remembered only when you choose Remember on this Mac.
 
-- Mac: double-click "Update Folio" (Update Folio.command) in this folder.
-- Windows: double-click "Update Folio" (Update Folio.bat) in this folder.
-- Chrome or Edge: you can also just click Update in Folio's note.
+OPTIONAL UPDATES
+Start Folio.command uses your Mac's name for the greeting and opens the
+separate updater to check for a new release, normally once a day.
+It keeps the time of the last check in your Mac's user cache.
+Add an empty Folio-Offline.txt beside it to skip that check. The launcher
+keeps your computer name local. Opening Folio.html always skips checks.
+Updates in the app opens Update Folio.html. It checks GitHub for releases.
+If there is no published update feed, keep using this copy.
+Save your work and close other Folio tabs before installing updates.
+Chrome can replace Folio.html in a folder you select after backing it up.
+Safari can download a verified copy to put in your folder manually.
+Update Folio.command checks for a newer version, verifies its SHA-256
+fingerprint, backs up the current app in Older versions, and also refreshes
+the bundled scan helper. Use a fresh complete ZIP for new launcher scripts.
+GitHub receives normal connection information, such as your IP address.
+Folio sends no documents, file names, passwords or signatures to GitHub.
+The optional command files are unsigned. If macOS blocks a file, leave
+it blocked. You can still open Folio.html directly without scripts.
 
-The updater downloads the new Folio.html from GitHub, checks that it matches the
-published file, keeps your old copy in "Older versions" and opens the new one.
+LIMITS
+Fill Adobe form supports many dynamic XFA forms. Use desktop Acrobat
+Reader for validation, barcodes and any required form scripts.
+For private text use Redact. White-out and text replacements can leave
+underlying content searchable. Flattening turns pages into images.
+Word, Excel and PowerPoint conversions approximate the original layout.
+Password-protected Office files must be opened and exported first.
+A scan without a text layer is an image. Folio does not perform OCR.
 
-
-The first time on a Mac
------------------------
-macOS may say "Update Folio" was not opened because Apple could not verify it.
-That's because it's a small script that isn't signed with a paid Apple developer
-account, not because something is wrong with it. To allow it once:
-
-1. Click Done.
-2. Open System Settings > Privacy & Security, scroll down to the message about
-   "Update Folio" and click Open Anyway.
-3. Confirm with your password or Touch ID, then click Open.
-
-You only need to do this once. On macOS 14 and earlier you can instead right-click
-(or Control-click) Update Folio, choose Open, then click Open.
-
-If macOS asks whether Terminal may use files in this folder, click Allow.
-
-
-The first time on Windows
--------------------------
-If Windows says it protected your PC, click "More info", then "Run anyway".
-
-
-Scan to PDF
------------
-folio-scan-helper.py lets your phone send scans to Folio over your Wi-Fi.
-Open Scan to PDF in Folio and it shows you how to start it.
-
-
-Privacy
--------
-Folio goes online for one thing only: to check for updates, at most once a day.
-That check only asks GitHub for the newest version number. Your files are never
-uploaded. To turn automatic checks off, untick "Check automatically" at the bottom
-of Folio's home screen.
-
-More: https://github.com/bl4ck0uc4st/folio
+Project    https://github.com/bl4ck0uc4st/folio
+See CREDITS.txt and NOTICES.txt for bundled software and font notices.

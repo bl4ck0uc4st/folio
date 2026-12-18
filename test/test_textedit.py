@@ -6,6 +6,7 @@ import sys
 
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
+from reportlab.pdfgen import canvas
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = (ROOT / "dist" / "Folio.html").as_uri()
@@ -75,7 +76,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".dropzone")
     state = {"file": None}
 
-    def open_pdf(name):
+    def open_pdf(name, whole_line=True):
         edited.clear()
         if state["file"]:
             page.click("text=Choose another PDF")
@@ -83,6 +84,8 @@ with sync_playwright() as p:
         page.wait_for_selector(".ed-page.loaded", timeout=30000)
         page.click('.tbtn[data-mode="edittext"]')
         page.wait_for_selector(".ed-page .ed-hitbox", timeout=20000)
+        if whole_line:
+            page.get_by_role("button", name="Whole line", exact=True).click()
         state["file"] = name
 
     def segments(i):
@@ -149,7 +152,46 @@ with sync_playwright() as p:
             check(f"{tag}: new text in the original color", c > 25, c)
         return a, b, box
 
+    # Three colors, exactly the same typeface, size and baseline. Editing the
+    # middle run must not touch either neighbor, even on an illustrated page.
+    banner = (OUT / "banner-source.pdf").resolve()
+    sheet = canvas.Canvas(str(banner), pagesize=(540, 420))
+    sheet.setFillColorRGB(.08, .18, .30)
+    sheet.rect(30, 260, 480, 110, fill=1, stroke=0)
+    text = sheet.beginText(55, 310)
+    text.setFont("Helvetica-BoldOblique", 24)
+    for word, color in [("Your ", (1, 1, 1)), ("ticket ", (1, .75, .267)), ("is ready", (.561, 1, .784))]:
+        text.setFillColorRGB(*color)
+        text.textOut(word)
+    sheet.drawText(text)
+    sheet.save()
+    open_pdf(banner, whole_line=False)
+    check("style: three colors isolated", [s["text"] for s in segments(0)] == ["Your", "ticket", "is ready"])
+    ticket = edit(0, "ticket", "pass")
+    out = save("banner")
+    org = render(banner, 1, "banner_before")
+    changed = render(out, 1, "banner_after")
+    check("style: unchanged neighboring text and background", outside_changed(org, changed, [box_px(ticket)]) == 0)
+    check("style: replacement retains gold ink", ink_count(changed, box_px(ticket), (255, 191, 68)) > 50)
+
     # 1. Standard fonts: colored text on solid, gradient and photo backgrounds
+    open_pdf("std.pdf", whole_line=False)
+    parts = [s["text"] for s in segments(0)]
+    check("style: amount and black labels have distinct targets", all(t in parts for t in ("Total due:", "$1,234.56", "by Friday")), parts)
+    amount = edit(0, "$1,234.56", "$987,654,321.00")
+    out = save("amount")
+    org = render(FX / "std.pdf", 1, "amount_before")
+    changed = render(out, 1, "amount_after")
+    amount["nw"] = amount["w"]
+    check("style: long amount fits between adjacent labels", outside_changed(org, changed, [box_px(amount)]) == 0)
+    check("style: bold red ink preserved", ink_count(changed, box_px(amount), (204, 26, 26)) > 30)
+    check("style: only amount replaced", "$987,654,321.00" in text_of(out, 1) and "$1,234.56" not in text_of(out, 1), text_of(out, 1))
+    page.get_by_role("button", name="Whole line", exact=True).click()
+    check("style: switching modes keeps edited phrase independent", "by Friday" in [s["text"] for s in segments(0)])
+    page.keyboard.press("Meta+z")
+    check("style: undo re-enables full line target", "Total due: $1,234.56 by Friday" in [s["text"] for s in segments(0)])
+    page.keyboard.press("Meta+Shift+z")
+    check("style: redo restores the replacement", page.evaluate("PDFToolkit.TOOL.edit.state.objs.some(o => o.text === '$987,654,321.00')"))
     open_pdf("std.pdf")
     s1 = edit(0, "Gradient heading text", "Gradient title text")
     s2 = edit(0, "Photo caption here", "Photo caption there")
@@ -255,10 +297,10 @@ with sync_playwright() as p:
     page.keyboard.press("End")
     page.keyboard.type(" here")
     page.wait_for_timeout(1200)
-    page.emulate_media(color_scheme="dark")
+    page.locator('.theme-choice[data-theme="dark"]').click()
     page.wait_for_timeout(200)
     page.screenshot(path=str(SHOTS / "textedit-dark.png"))
-    page.emulate_media(color_scheme="light")
+    page.locator('.theme-choice[data-theme="light"]').click()
     page.keyboard.press("Escape")
 
     errs = [l for l in logs if l[0] in ("error", "pageerror")]

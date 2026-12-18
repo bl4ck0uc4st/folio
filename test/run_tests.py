@@ -310,7 +310,7 @@ with sync_playwright() as p:
     shot("06-compress", dark=True)
     z = zipfile.ZipFile(path)
     names = sorted(z.namelist())
-    check("compress: zip has the two scans only", names == ["scan (compressed).pdf", "scanplain (compressed).pdf"], names)
+    check("compress: zip has the two scans and the smaller text PDF", names == ["a (compressed).pdf", "scan (compressed).pdf", "scanplain (compressed).pdf"], names)
     z.extractall(OUT / "cmp")
     for nm, orig, word in [("scan", "scan.pdf", "SCANTEXT"), ("scanplain", "scanplain.pdf", "PLAINSCAN")]:
         cp = str(OUT / "cmp" / f"{nm} (compressed).pdf")
@@ -322,12 +322,15 @@ with sync_playwright() as p:
         check(f"compress: {nm} images downsized", widths and max(widths) <= 1700, widths)
         im = render(cp, 1, 30)
         check(f"compress: {nm} renders", im.size[0] > 200)
-    check("compress: text-only PDF marked already small", "Already small" in page.inner_text(".rows"))
+    text_copy = OUT / "cmp" / "a (compressed).pdf"
+    check("compress: small savings kept without losing text", text_copy.stat().st_size < (FX / "a.pdf").stat().st_size and page_texts(text_copy) == page_texts(FX / "a.pdf"))
     page.click("text=Flatten pages")
     page.locator(".row").nth(2).locator('[aria-label="Remove"]').click()
     page.locator(".row").nth(1).locator('[aria-label="Remove"]').click()
     path, name = save(timeout=240000)
-    check("compress: flatten removes text and shrinks", page_texts(path) == ["", "", ""] and pathlib.Path(path).stat().st_size < (FX / "scan.pdf").stat().st_size * 0.3, pathlib.Path(path).stat().st_size)
+    flat_won = "Pages flattened to images" in page.inner_text(".rows")
+    check("compress: flattening only wins if smaller", pathlib.Path(path).stat().st_size <= (OUT / "cmp" / "scan (compressed).pdf").stat().st_size and
+          (page_texts(path) == ["", "", ""] if flat_won else "SCANTEXT" in " ".join(page_texts(path))), pathlib.Path(path).stat().st_size)
     page.click("text=Flatten pages")
     page.click("text=Clear")
 

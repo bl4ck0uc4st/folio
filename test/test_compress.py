@@ -9,7 +9,7 @@ import zipfile
 import numpy as np
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -89,17 +89,12 @@ for k in range(4):
     c.showPage()
 c.save()
 # reportlab already shares a repeated picture; write each page's copy separately so the file really repeats it
-import pikepdf  # noqa: E402
-
-pdf = pikepdf.open(FX / "merged.pdf")
-keep = []
-for pg in list(pdf.pages)[1:]:
-    keep.append(pikepdf.open(FX / "merged.pdf"))  # a fresh source each time, so each page gets its own copy
-    xo = pg.obj.Resources.XObject
-    for k in list(xo.keys()):
-        xo[k] = pdf.copy_foreign(keep[-1].pages[0].obj.Resources.XObject[k])
-pdf.save(FX / "merged.pdf.tmp")
-pdf.close()
+src = PdfReader(FX / "merged.pdf")
+pdf = PdfWriter()
+for pg in src.pages:
+    pdf.reset_translation(src)
+    pdf.add_page(pg)
+pdf.write(FX / "merged.pdf.tmp")
 (FX / "merged.pdf.tmp").replace(FX / "merged.pdf")
 
 # 5. Text only, nothing compressed (some old tools write PDFs like this).
@@ -188,11 +183,11 @@ with sync_playwright() as p:
     zpath = compress("Balanced", FILES)
     z = zipfile.ZipFile(zpath)
     names = sorted(z.namelist())
-    shrunk = sorted(f"{f[:-4]} (compressed).pdf" for f in FILES if f != "small.pdf")
-    check("balanced: every file but the small one got smaller", names == shrunk, names)
+    shrunk = sorted(f"{f[:-4]} (compressed).pdf" for f in FILES)
+    check("balanced: every reducible file is included, even tiny savings", names == shrunk, names)
     out = OUT / "balanced"
     z.extractall(out)
-    got = {f: out / f"{f[:-4]} (compressed).pdf" for f in FILES if f != "small.pdf"}
+    got = {f: out / f"{f[:-4]} (compressed).pdf" for f in FILES}
     after = {f: got[f].stat().st_size for f in got}
     print("sizes:", {f: f"{size[f]:,} -> {after[f]:,}" for f in got})
 
@@ -224,20 +219,21 @@ with sync_playwright() as p:
     links = [a.get_object().get("/A", {}).get("/URI") for a in r.pages[0].get("/Annots", []) if a.get_object().get("/Subtype") == "/Link"]
     check("form: link kept", links == ["https://example.com/folio"], links)
 
-    # The page shows before -> after, the saving and a Save button per file; the small file says why.
+    # The page shows before -> after, the saving and a Save button per file.
     rows = page.locator(".row")
     first = rows.nth(0).inner_text()
     check("row shows before -> after and % saved", "→" in first and "−" in first and "%" in first, first)
     check("a Save button for each smaller file", page.locator('.row button:has-text("Save")').count() == len(got))
-    small_row = rows.nth(FILES.index("small.pdf")).inner_text()
-    check("small file: no smaller, with a reason", "No smaller" in small_row and "Already small" in small_row, small_row)
+    small_row = rows.nth(FILES.index("small.pdf"))
+    check("small file: exact sizes shown", after['small.pdf'] < size['small.pdf'] and
+          small_row.locator('.size').get_attribute('title') == f"{size['small.pdf']} → {after['small.pdf']} bytes")
     check("summary shows the total before -> after", "→" in page.inner_text(".bar .summary"))
-    page.emulate_media(color_scheme="light")
+    page.locator('.theme-choice[data-theme="light"]').click()
     page.screenshot(path=str(SHOTS / "compress-results.png"))
-    page.emulate_media(color_scheme="dark")
+    page.locator('.theme-choice[data-theme="dark"]').click()
     page.wait_for_timeout(200)
     page.screenshot(path=str(SHOTS / "compress-results-dark.png"))
-    page.emulate_media(color_scheme="light")
+    page.locator('.theme-choice[data-theme="light"]').click()
     # Save one file again from its row.
     with page.expect_download(timeout=30000) as d:
         rows.nth(0).locator('button:has-text("Save")').click()
@@ -252,12 +248,21 @@ with sync_playwright() as p:
         page.click(f'.seg button:has-text("{level}")')
         sizes[level] = compress(level, ["word.pdf"]).stat().st_size
     check("strengths: Light > Balanced > Strong", sizes["Light"] > sizes["Balanced"] > sizes["Strong"], sizes)
+    page.get_by_role("button", name="Lossless", exact=True).click()
+    check("lossless never offers flattening", page.locator(".check input").count() == 0)
+    lossless = compress("Lossless", ["word.pdf"])
+    check("lossless: image resolutions unchanged", [r[3:5] for r in images(lossless)] == [r[3:5] for r in images(FX / "word.pdf")])
+    check("lossless: same rendered pixels", np.array_equal(render(lossless), render(FX / "word.pdf")))
     page.click('.seg button:has-text("Balanced")')
+    page.locator(".check input").check()
+    eligible = compress("Optional", ["word.pdf"])
+    check("flatten is a candidate only", eligible.stat().st_size <= sizes["Balanced"])
 
     # Already compressed output can't get much smaller: nothing is offered and the toast says what to try.
     page.click("text=Clear")
     page.set_input_files("#file-input", [str(got["word.pdf"])])
     page.locator(".row").first.wait_for()
+    check("flattening resets on a new file", not page.locator(".check input").is_checked())
     page.click("#primary")
     page.wait_for_selector("#busy", state="hidden", timeout=120000)
     check("compressing twice offers nothing new", "No smaller" in page.inner_text(".rows") and page.locator(".toast").count() >= 1)

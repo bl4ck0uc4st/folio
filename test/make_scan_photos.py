@@ -2,15 +2,26 @@
 import json
 import pathlib
 import random
+import subprocess
 import sys
+import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT = pathlib.Path(sys.argv[1])
 OUT.mkdir(parents=True, exist_ok=True)
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+def dejavu(style):
+    match = subprocess.check_output(["fc-match", "-f", "%{family}|%{file}",
+                                     f"DejaVu Sans:style={style}"], text=True)
+    family, _, file = match.partition("|")
+    if "DejaVu Sans" not in family.split(","):
+        sys.exit("Install DejaVu Sans to create scanner fixtures")
+    return file
+
+
+FONT = dejavu("Book")
+BOLD = dejavu("Bold")
 
 
 def document(label, w=1275, h=1650):
@@ -40,7 +51,7 @@ def coeffs(src, dst):
 
 def photo(doc, corners, size, bg, name, shadow=True, noise=6):
     W, H = size
-    rng = np.random.default_rng(abs(hash(name)) % 2**32)
+    rng = np.random.default_rng(zlib.crc32(name.encode("utf-8")))
     base = np.zeros((H, W, 3), float)
     base[:] = bg
     # wood-ish texture

@@ -1,7 +1,9 @@
 """Scan to PDF: page detection accuracy, the phone helper end to end, and photo clean-up."""
+import base64
 import json
 import pathlib
 import re
+import secrets
 import signal
 import subprocess
 import sys
@@ -17,7 +19,7 @@ APP = (ROOT / "dist" / "Folio.html").as_uri()
 SFX = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
-TOKEN = "0123456789abcdef0123456789abcdef"
+TOKEN = secrets.token_hex(16)
 results = []
 
 
@@ -26,28 +28,39 @@ def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))
 
 
-helper = subprocess.Popen([sys.executable, str(ROOT / "dist" / "folio-scan-helper.py"), TOKEN], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+helper = subprocess.Popen([sys.executable, str(ROOT / "dist" / "folio-scan-helper.py"), TOKEN, "--address", "127.0.0.1", "--no-open"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 time.sleep(1.0)
+if helper.poll() is not None:
+    raise RuntimeError(helper.stdout.read())
 
 try:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         ctx = browser.new_context(accept_downloads=True, viewport={"width": 1366, "height": 900})
-        ctx.add_init_script(f"try {{ localStorage.setItem('pdf-toolkit/scan-pair', '{TOKEN}'); }} catch (e) {{}}")
         page = ctx.new_page()
         logs = []
         page.on("console", lambda m: logs.append((m.type, m.text)))
         page.on("pageerror", lambda e: logs.append(("pageerror", str(e))))
 
+        ctx.route(re.compile(r"^https?://"), lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:47321/") else route.abort())
         page.goto(APP + "#/scan")
-        page.wait_for_selector(".nav-item")
+        page.wait_for_selector(".scan-pill.off")
+        check("local photo mode never polls an unpaired helper", page.evaluate("() => !PDFToolkit.TOOL.scan.timer"))
+        check("manual and Finder setup available", "Start Phone Scan.command" in page.inner_text(".scan-steps") and page.locator(".scan-manual details").count() == 2)
+        page.screenshot(path=str(OUT / "scan-off.png"))
+        # Going to a different fragment on a loaded page can be a same-document navigation.
+        page.goto("about:blank")
+        page.goto(APP + "#/scan?scanToken=" + TOKEN)
+        page.wait_for_selector(".scan-pill.ready", timeout=15000)
+        check("launcher code removed from address bar", page.url.endswith("#/scan") and TOKEN not in page.url)
+        check("launcher code never saved persistently", not page.evaluate("(key) => JSON.stringify(localStorage).includes(key)", TOKEN))
 
         # ---------- Detection accuracy on synthetic photos ----------
         for name in ["scan_wood", "scan_gray", "scan_light", "scan_big"]:
-            truth = json.load(open(SFX / f"{name}.json"))["corners"]
-            data = list((SFX / f"{name}.jpg").read_bytes())
+            truth = json.loads((SFX / f"{name}.json").read_text())["corners"]
+            data = base64.b64encode((SFX / f"{name}.jpg").read_bytes()).decode("ascii")
             q = page.evaluate("""async (bytes) => {
-                const el = await PDFToolkit.blobToImage(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
+                const el = await PDFToolkit.blobToImage(new Blob([Uint8Array.from(atob(bytes), x => x.charCodeAt(0))], { type: 'image/jpeg' }));
                 return PDFToolkit.detectQuad(el);
             }""", data)
             if not q:
@@ -76,19 +89,28 @@ try:
             check("desktop API needs the pairing code", False)
         except urllib.error.HTTPError as e:
             check("desktop API needs the pairing code", e.code == 403)
-        for name in ["scan_wood", "scan_gray"]:
-            req = urllib.request.Request(phone_base + "/upload", data=(SFX / f"{name}.jpg").read_bytes(), headers={"Content-Type": "image/jpeg"}, method="POST")
-            r = json.loads(urllib.request.urlopen(req).read())
-            check(f"phone: upload {name}", r.get("ok"))
+        phone = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        phone.on("pageerror", lambda e: logs.append(("pageerror", str(e))))
+        phone.goto(phone_base)
+        phone.wait_for_function("() => document.querySelector('#connection-label').textContent.startsWith('Connected')")
+        check("phone: rear camera requested", phone.locator("#cam").get_attribute("capture") == "environment")
+        phone.set_input_files("#cam", str(SFX / "scan_wood.jpg"))
+        page.locator(".scan-grid .tile").first.wait_for(timeout=20000)
+        check("phone: camera photo arrives automatically", page.locator(".scan-grid .tile").count() == 1)
+        phone.set_input_files("#lib", str(SFX / "scan_gray.jpg"))
+        phone.wait_for_function("() => !document.getElementById('save').disabled && document.querySelectorAll('.pg').length === 2")
         page.wait_for_selector(".scan-pill.on", timeout=10000)
         check("helper: shows phone connected", True)
         page.locator(".scan-grid .tile").nth(1).wait_for(timeout=20000)
         page.wait_for_selector(".scan-grid .tile.busy", state="detached", timeout=30000)
-        urllib.request.urlopen(urllib.request.Request(phone_base + "/done", method="POST", data=b""))
+        phone.screenshot(path=str(OUT / "scan-phone.png"))
+        phone.click("#save")
+        phone.wait_for_selector("#done:not([hidden])")
+        check("phone: completion shown", phone.inner_text("#done h1") == "Sent to your Mac")
         page.wait_for_selector(".toast.ok", timeout=10000)
         check("helper: phone Save announced", "phone sent 2 pages" in page.inner_text(".toasts"))
         order = page.evaluate("() => PDFToolkit.TOOL.scan.state.pages.map((p) => p.id)")
-        check("helper: pages keep the order they were taken in", order == ["p1", "p2"], order)
+        check("helper: pages keep the order they were taken in", len(order) == 2 and order[0].endswith("-p1") and order[1].endswith("-p2"), order)
         page.screenshot(path=str(OUT / "scan-pages.png"))
         with page.expect_download(timeout=60000) as d:
             page.click("#primary")
@@ -109,20 +131,28 @@ try:
 
         # ---------- Phone deletes a page: it disappears here too ----------
         state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:47321/api/state?t={TOKEN}").read())
-        first = state["pages"][0]["id"]
-        urllib.request.urlopen(urllib.request.Request(phone_base + f"/delete?id={first}", method="POST", data=b""))
-        page.wait_for_function if False else None
-        for _ in range(40):
-            if page.locator(".scan-grid .tile").count() == 1:
-                break
-            page.wait_for_timeout(250)
+        phone.reload()
+        phone.wait_for_selector("#done:not([hidden])")
+        phone.click("#more")
+        phone.wait_for_selector("#scan:not([hidden])")
+        check("phone: previews restored after reload", phone.locator("#pages .pg").count() == 2)
+        phone.locator(".pg .x").first.click()
+        page.wait_for_function("() => document.querySelectorAll('.scan-grid .tile').length === 1")
         check("helper: page removed on phone is removed here", page.locator(".scan-grid .tile").count() == 1)
+        page.locator(".scan-grid .tile").first.hover()
+        page.get_by_role("button", name="Remove page", exact=True).click()
+        phone.wait_for_function("() => document.querySelectorAll('.pg').length === 0")
+        check("helper: page removed on Mac is removed from phone", page.locator("#primary").is_disabled())
+        phone.set_input_files("#cam", str(SFX / "scan_light.jpg"))
+        page.locator(".scan-grid .tile").first.wait_for(timeout=20000)
+        page.wait_for_selector(".scan-grid .tile.busy", state="detached", timeout=30000)
+        old = state["session"]
 
         # ---------- New scan clears everything ----------
         page.click("text=New scan")
         page.wait_for_selector(".scan-empty")
         state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:47321/api/state?t={TOKEN}").read())
-        check("helper: new scan clears pages on the helper", state["pages"] == [] and state["session"] >= 2, state)
+        check("helper: new scan clears pages on the helper", state["pages"] == [] and state["session"] != old)
 
         # ---------- Photos added from this Mac ----------
         page.set_input_files("#file-input", [str(SFX / "scan_light.jpg")])
@@ -136,13 +166,18 @@ try:
         page.wait_for_selector(".modal", state="detached")
 
         # ---------- Stop the helper from the page ----------
-        page.click("text=Stop the helper")
+        page.evaluate("() => PDFToolkit.go('home')")
+        check("leaving the scanner suspends polling", page.evaluate("() => PDFToolkit.TOOL.scan.timer === null"))
+        page.evaluate("() => PDFToolkit.go('scan')")
+        page.wait_for_selector(".qr svg")
+        page.click("text=Stop phone scanning")
         for _ in range(40):
             if helper.poll() is not None:
                 break
             time.sleep(0.25)
         check("helper: Stop button ends the helper", helper.poll() is not None)
         page.wait_for_selector(".scan-pill.off", timeout=10000)
+        check("stop forgets pairing and ends polling", page.evaluate("() => !sessionStorage.getItem('folio/mac/scan-pair') && !PDFToolkit.TOOL.scan.timer"))
         errors = [l for l in logs if l[0] in ("error", "pageerror") and "ERR_CONNECTION_REFUSED" not in l[1]]
         check("no console errors", not errors, errors[:4])
         browser.close()

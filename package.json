@@ -1,6 +1,6 @@
 {
   "name": "folio",
-  "version": "1.0.0",
+  "version": "1.5.0",
   "description": "Offline PDF tools in a single HTML file: merge, split, sign, edit and convert without uploading anything.",
   "scripts": {
     "build": "python3 build.py"

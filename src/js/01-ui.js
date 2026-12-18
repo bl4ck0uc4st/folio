@@ -136,7 +136,7 @@ function download(data, name, quiet) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 120000);
   if (!quiet) {
-    toast(`Saved “${name}” to Downloads (${fmtSize(blob.size)}).`, 'ok', 9000, { label: 'Save again', run: () => download(data, name, true) });
+    toast(`“${name}” is ready (${fmtSize(blob.size)}). Check your browser’s downloads or save dialog.`, 'ok', 9000, { label: 'Save again', run: () => download(data, name, true) });
   }
 }
 async function copyText(text) {

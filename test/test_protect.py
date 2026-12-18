@@ -1,4 +1,4 @@
-"""Lock PDF, Unlock PDF, Add watermark, and opening locked PDFs everywhere.
+"""Lock PDF, Unlock PDF, Remove PDF Password, Add watermark, and opening locked PDFs everywhere.
 Usage: python3 test/test_protect.py FIXTURES OUT   (FIXTURES from make_fixtures.py; encrypted ones are made here)"""
 import base64
 import pathlib
@@ -168,10 +168,10 @@ with sync_playwright() as p:
 
     def shot(name):
         for dark in (False, True):
-            page.emulate_media(color_scheme="dark" if dark else "light")
+            page.locator('.theme-choice[data-theme="' + ("dark" if dark else "light") + '"]').first.click()
             page.wait_for_timeout(300)
             page.screenshot(path=str(SHOTS / f"{name}{'-dark' if dark else ''}.png"))
-        page.emulate_media(color_scheme="light")
+        page.locator('.theme-choice[data-theme="light"]').first.click()
 
     def show_enc(pdf, pw):
         return run("qpdf", "--show-encryption", f"--password={pw}", pdf).stdout
@@ -188,11 +188,12 @@ with sync_playwright() as p:
     page.wait_for_selector(".dropzone")
     page.set_input_files("#file-input", [str(FX / "a.pdf")])
     page.wait_for_selector(".protect-row")
-    check("lock: button off until a password is typed", page.is_disabled("#primary"))
+    page.click("#primary")
+    check("lock: password is required", "Choose a password" in page.inner_text("#lock-err"))
     page.fill("#lock-pw", "Folio Test 1")
     page.fill("#lock-pw2", "Folio Test 2")
-    page.locator("#lock-pw2").blur()
-    check("lock: mismatch explained and blocked", page.is_disabled("#primary") and "match" in page.inner_text("#lock-err"))
+    page.click("#primary")
+    check("lock: mismatch explained and blocked", "match" in page.inner_text("#lock-err"))
     page.fill("#lock-pw2", "Folio Test 1")
     check("lock: matching passwords enable the button", not page.is_disabled("#primary") and page.inner_text("#lock-err") == "")
     page.click(".pw-show")
@@ -224,7 +225,7 @@ with sync_playwright() as p:
     check("lock: limits on printing and copying", po["ok"] and not po["owner"] and not po["print"] and not po["extract"], po)
     page.click("text=Allow printing")
     page.click("text=Allow copying text")
-    page.click("text=Clear")
+    page.click(".head-actions >> text=Clear")
 
     # Already locked input: unlocked with its old password, locked with the new one.
     page.set_input_files("#file-input", [str(EFX / "r6_user.pdf"), str(EFX / "r3_restrict.pdf")])
@@ -243,39 +244,48 @@ with sync_playwright() as p:
     check("lock: relocked PDF opens with the new password only", pike_open(relocked, "new-pass")["ok"] and not pike_open(relocked, "user6")["ok"] and not pike_open(relocked, "own6")["ok"])
     check("lock: relocked PDF keeps its text", text_of(relocked, "new-pass").startswith("PROTECTED PAGE 1"))
 
-    # ---------- Unlock PDF ----------
+    # ---------- Unlock PDF and Remove PDF Password ----------
     page.goto(APP + "#/unlock")
     page.wait_for_selector(".dropzone")
-    page.set_input_files("#file-input", [str(FX / "a.pdf")])
-    page.wait_for_selector(".toast")
-    check("unlock: plain PDF explained kindly", "isn\u2019t locked" in page.inner_text("#toasts"), page.inner_text("#toasts"))
-    check("unlock: nothing to unlock, button off", page.is_disabled("#primary") and "Nothing to unlock" in page.inner_text(".bar"))
-    page.click("text=Clear")
     page.set_input_files("#file-input", [locked_a])
-    password("Folio Test 1")  # Folio's own locked output opens again in Folio
-    page.wait_for_selector(".protect-row")
-    check("unlock: status says password", "password to open" in page.inner_text(".protect-row"))
+    password("Folio Test 1")
+    page.wait_for_selector(".pdf-paper canvas")
+    check("unlock: opens Reader without an export button", page.url.endswith("#/reader") and not page.locator("#primary").count())
+    page.get_by_role("button", name="Remove PDF Password", exact=True).click()
+    page.wait_for_selector("#remove-pw-0")
+    check("remove: reader does not forward the password", page.input_value("#remove-pw-0") == "")
+    page.fill("#remove-pw-0", "incorrect")
+    page.click("#primary")
+    page.wait_for_selector("#remove-err")
+    check("remove: wrong password rejected", "didn’t work" in page.inner_text("#remove-err"))
+    page.fill("#remove-pw-0", "Folio Test 1")
     path, name = save()
-    check("unlock: file name", name == "a (locked) (unlocked).pdf", name)
+    check("remove: file name", name == "a (locked) (no password).pdf", name)
     ok, detail = qpdf_ok(path)
-    check("unlock: output valid, not encrypted, text kept", ok and not encrypted(path) and text_of(path).startswith("TOPMARK A1"), detail)
-    page.click("text=Clear")
-    page.set_input_files("#file-input", [str(EFX / "r3_restrict.pdf"), str(EFX / "r4_form.pdf"), str(FX / "b.pdf")])
-    page.wait_for_selector(".protect-row:nth-child(3)")
-    status = page.inner_text(".rows")
-    check("unlock: restriction-only files need no password and list what's blocked", "copying and editing blocked" in status and "not locked" in status, status)
-    shot("unlock")
+    check("remove: output valid, not encrypted, text kept", ok and not encrypted(path) and text_of(path).startswith("TOPMARK A1"), detail)
+    page.click(".head-actions >> text=Clear")
+    page.set_input_files("#file-input", [str(EFX / "r3_restrict.pdf"), str(EFX / "r4_form.pdf")])
+    page.wait_for_selector("#remove-pw-1")
+    page.fill("#remove-pw-0", "own3")
+    page.fill("#remove-pw-1", "ownf")
     path, name = save()
     with zipfile.ZipFile(path) as z:
         names = sorted(z.namelist())
         z.extractall(OUT / "unlocked_zip")
-    check("unlock: only the locked ones are saved", names == ["r3_restrict (unlocked).pdf", "r4_form (unlocked).pdf"], names)
+    check("remove: both files unlocked with owner passwords", names == ["r3_restrict (no password).pdf", "r4_form (no password).pdf"], names)
     for n in names:
         f = str(OUT / "unlocked_zip" / n)
         ok, detail = qpdf_ok(f)
-        check(f"unlock: {n} valid and unencrypted", ok and not encrypted(f), detail)
-    fields = PdfReader(str(OUT / "unlocked_zip" / "r4_form (unlocked).pdf")).get_fields() or {}
-    check("unlock: form keeps its field", fields.get("fullname", {}).get("/V") == "Vraj Test", fields)
+        check(f"remove: {n} valid and unencrypted", ok and not encrypted(f), detail)
+    fields = PdfReader(str(OUT / "unlocked_zip" / "r4_form (no password).pdf")).get_fields() or {}
+    check("remove: form keeps its field", fields.get("fullname", {}).get("/V") == "Vraj Test", fields)
+    page.click(".head-actions >> text=Clear")
+    page.set_input_files("#file-input", str(FX / "a.pdf"))
+    page.fill("#remove-pw-0", "arbitrary")
+    page.click("#primary")
+    page.wait_for_selector("#remove-err")
+    check("remove: plain PDF explained", "already unlocked" in page.inner_text("#remove-err"))
+    shot("remove")
 
     # ---------- Add watermark ----------
     def page_stream(pdf, i, k):

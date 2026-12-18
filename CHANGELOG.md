@@ -1,6 +1,17 @@
 # Changelog
 
-Newest first. Under each version, the first line of plain text is the one-line summary that Folio shows in its update banner, and the bullet points are what it lists under "What's new". Keep both short and plain: no jargon, no Markdown links. `build.py` reads the newest section, so it must match the version in `VERSION`. Write the release date as YYYY-MM-DD, or "unreleased" until you cut the release.
+Release history for Folio on macOS. See [the release guide](tools/release.md) for build and publishing instructions.
+
+## 1.5.0 (2026-12-18)
+
+Glacier for Mac brings the Windows workspace and PDF tools to macOS while keeping fillable Adobe forms.
+
+- Switch between Glacier Light and Dark, pin favorite tools and choose a grid or list.
+- Drop a PDF on Home to read it, or drop several to merge them.
+- Use Unlock PDF to read a protected file for this session. Remove PDF Password saves a separate copy after you enter the password.
+- Open Start Phone Scan to pair a phone by QR code. Review and clean up pages as they arrive.
+- Compare compression sizes, add watermarks and edit existing text.
+- Get the complete ZIP for Start Folio.command and daily update checks. Open Folio.html directly to stay offline.
 
 ## 1.1.0 (2026-12-18)
 

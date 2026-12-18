@@ -95,7 +95,17 @@ c.save()
 # 2. Embedded TrueType subsets (reportlab) in several families and styles.
 for name, file in [("DejaVuSans", "dejavu/DejaVuSans.ttf"), ("DejaVuSerif-Bold", "dejavu/DejaVuSerif-Bold.ttf"),
                    ("LiberationSerif-Italic", "liberation/LiberationSerif-Italic.ttf"), ("Carlito", "crosextra/Carlito-Regular.ttf")]:
-    pdfmetrics.registerFont(TTFont(name, str(pathlib.Path(TTF) / file)))
+    path = pathlib.Path(TTF) / file
+    if not path.exists():
+        family = {"Carlito": "Carlito", "DejaVuSans": "DejaVu Sans",
+                  "DejaVuSerif-Bold": "DejaVu Serif:style=Bold",
+                  "LiberationSerif-Italic": "Liberation Serif:style=Italic"}[name]
+        match = subprocess.check_output(["fc-match", "-f", "%{family}|%{file}", family], text=True)
+        actual, _, filename = match.partition("|")
+        if family.split(":")[0] not in actual.split(","):
+            sys.exit(f"Install {family} to create the text editing fixtures")
+        path = pathlib.Path(filename)
+    pdfmetrics.registerFont(TTFont(name, str(path)))
 c = canvas.Canvas(str(out / "ttf.pdf"), pagesize=letter)
 c.setFillColorRGB(0.93, 0.97, 0.93)
 c.rect(40, 560, 532, 200, stroke=0, fill=1)

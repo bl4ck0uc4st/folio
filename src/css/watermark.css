@@ -1,0 +1,33 @@
+/* Keep the selected page large enough to inspect while adjusting a mark. */
+.wm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 28px; max-width: 1190px; margin: 0 auto; align-items: start; }
+.wm-stage { min-width: 0; display: grid; gap: 14px; justify-items: center; grid-template-columns: minmax(0, 1fr); position: sticky; top: 8px; }
+.wm-preview { display: flex; position: relative; max-width: 100%; box-shadow: var(--sheet-shadow); background: white; }
+.wm-preview img { display: block; max-width: 100%; max-height: max(240px, calc(100vh - 416px)); object-fit: contain; }
+.wm-preview img:not([src]) { visibility: hidden; }
+.wm-stage .grid.wm-grid { display: flex; max-width: 100%; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.wm-stage .wm-tile { flex: 0 0 80px; cursor: pointer; border: none; background: transparent; }
+.wm-stage .wm-tile.selected { background: var(--ink-soft); }
+.wm-stage .wm-tile:hover { background: var(--hover); }
+.wm-stage .wm-tile:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+.wm-stage .wm-tile .slot { width: 100%; }
+.wm-stage .wm-tile .tile-label { font-size: 12px; margin-top: 6px; }
+.wm-controls { background: var(--chrome); border: 1px solid var(--line); border-radius: 15px; padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.wm-controls .field { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; }
+.wm-controls .field .text { width: 100%; min-width: 0; }
+.wm-controls .field .inline-group { gap: 7px; flex-wrap: wrap; }
+.wm-controls .field .wm-op { flex-wrap: nowrap; }
+.wm-controls .field .wm-range { min-width: 0; flex: 1; }
+.wm-controls .field .seg { flex: 1; }
+.wm-controls .field .seg button { flex: 1; padding-inline: 6px; }
+.wm-controls .wm-pct { color: var(--ink); min-width: 40px; }
+.wm-controls .field-error:empty { display: none; }
+.wm-controls .field-error { overflow-wrap: anywhere; }
+.wm-controls .wm-caution { font-size: 13px; color: var(--warn); }
+.wm-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 810px) {
+  .wm-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 560px; }
+  .wm-stage { position: static; }
+  .wm-preview img { max-height: 36vh; }
+  .wm-controls { padding: 16px; }
+  .wm-controls .field .seg { flex-wrap: wrap; }
+}

@@ -1,4 +1,4 @@
-"""Versions and updates: release files, the update check (banner, dialog, "Not now", daily limit, offline),
+"""Versions and updates: release files, launcher and isolated update checks (manual, daily limit, offline),
 updating in place (File System Access, stubbed), the verified download, the updater scripts and the network lock.
 
     python3 test/test_update.py OUT        (run build.py first; screenshots go to OUT/shots)
@@ -66,32 +66,69 @@ def manifest(v, data, base=BASE, sha_override=None, helper=NEW_HELPER):
 # ---------- Release files ----------
 info = json.loads((DIST / "version.json").read_text())
 check("version.json: version comes from VERSION", info["version"] == VERSION, info["version"])
+package = (DIST / "Folio.zip").read_bytes()
+check("version.json: complete download fingerprint and size", info["zip_sha256"] == sha(package) and info["zip_size"] == len(package))
+check("version.json: complete download URL", info["zip_url"] == f"{BASE}v{VERSION}/dist/Folio.zip")
+check("version.json: correct version page", info["release_page"] == f"https://github.com/bl4ck0uc4st/folio/tree/v{VERSION}")
 check("version.json: Folio.html fingerprint and size", info["html_sha256"] == sha(HTML) and info["html_size"] == len(HTML))
 check("version.json: scan helper fingerprint", info["helper_sha256"] == sha(HELPER))
-check("version.json: links pinned to the release tag", info["html_url"] == f"{BASE}v{VERSION}/dist/Folio.html" and info["helper_url"] == f"{BASE}v{VERSION}/dist/folio-scan-helper.py")
+check("version.json: links pinned to the version", info["html_url"] == f"{BASE}v{VERSION}/dist/Folio.html" and info["helper_url"] == f"{BASE}v{VERSION}/dist/folio-scan-helper.py")
 check("version.json: notes and summary from CHANGELOG.md", len(info["notes"]) >= 1 and info["summary"], info)
 check("page carries its version (meta + FOLIO_VERSION)", f'<meta name="folio-version" content="{VERSION}">'.encode() in HTML[:2048] and f"const FOLIO_VERSION = '{VERSION}';".encode() in HTML)
 with zipfile.ZipFile(DIST / "Folio.zip") as z:
     names = {i.filename: i for i in z.infolist()}
-    want = ["Folio/", "Folio/Folio.html", "Folio/folio-scan-helper.py", "Folio/Update Folio.command", "Folio/Update Folio.bat", "Folio/Read me.txt"]
-    check("zip: a Folio folder with everything in it", sorted(names) == sorted(want), sorted(names))
-    check("zip: Update Folio.command is executable", (names["Folio/Update Folio.command"].external_attr >> 16) & 0o777 == 0o755)
-    bat = z.read("Folio/Update Folio.bat")
-    check("zip: Update Folio.bat is ASCII with Windows line endings", bat.decode("ascii") and bat.count(b"\r\n") == bat.count(b"\n") and b"\r\n" in bat)
-    check("zip: the .bat holds its PowerShell part once", bat.count(b"##POWERSHELL##") == 1)
-    cmd = z.read("Folio/Update Folio.command")
-    check("zip: Update Folio.command has Unix line endings", b"\r" not in cmd and cmd.startswith(b"#!/bin/bash\n"))
-    check("zip: same Folio.html as dist", z.read("Folio/Folio.html") == HTML)
+    commands = ["Start Folio.command", "Start Phone Scan.command", "Update Folio.command"]
+    files = ["Folio.html", "folio-scan-helper.py", "Update Folio.html", "Read me.txt", "CREDITS.txt", "NOTICES.txt"] + commands
+    check("zip: complete Mac folder", set(names) == {"Folio/"} | {"Folio/" + f for f in files}, sorted(names))
+    for filename in commands:
+        entry = "Folio/" + filename
+        check(filename + " has Unix line endings and execute permission",
+              (names[entry].external_attr >> 16) & 0o777 == 0o755 and b"\r" not in z.read(entry))
+        subprocess.run(["bash", "-n", str(DIST / filename)], check=True)
+    check("zip: same content as dist", all(z.read("Folio/" + f) == (DIST / f).read_bytes() for f in files))
     readme = z.read("Folio/Read me.txt").decode()
-    check("zip: read-me explains opening, updating and the macOS first run", all(s in readme for s in ("Double-click Folio.html", "Update Folio", "Open Anyway", "Older versions")))
+    check("zip: instructions cover manual and offline use", all(s in readme for s in ("Double-click Folio.html", "Update Folio", "Folio-Offline.txt", "Older versions")))
 
+# Open a test installation with a challenging path. Finder's open and scutil are
+# replaced only in this subprocess, so the test never starts a user's browser.
+from urllib.parse import parse_qs, urlsplit, unquote
+work = OUT / "Test Mac #1 % & café"
+work.mkdir(exist_ok=True)
+for n in ["Folio.html", "Update Folio.html", "Start Folio.command"]:
+    shutil.copy2(DIST / n, work / n)
+for exe, body in (("open", 'printf %s "$1"'), ("scutil", 'printf %s "Test • Mac & Co #"')):
+    path = work / exe
+    path.write_text("#!/bin/bash\n" + body + "\n")
+    path.chmod(0o755)
+home = work / "home"
+stamp = home / "Library/Caches/com.bl4ck0uc4st.Folio/last-check"
+stamp.unlink(missing_ok=True)
+env = dict(os.environ, HOME=str(home), PATH=str(work) + os.pathsep + os.environ["PATH"])
+launch = lambda: subprocess.check_output([str(work / "Start Folio.command")], env=env, text=True)
+skip = work / "Folio-Offline.txt"
+skip.unlink(missing_ok=True)
+startup_url = launch()
+url = urlsplit(startup_url)
+check("launcher: escaped local path", url.scheme == "file" and unquote(url.path) == str(work / "Update Folio.html"), url)
+check("launcher: Mac name stays in the fragment", not url.query and parse_qs(url.fragment) == {
+    "startup": ["1"], "mac": ["Test • Mac & Co #"], "version": [VERSION]}, url)
+check("launcher: a second launch skips the browser updater", unquote(urlsplit(launch()).path) == str(work / "Folio.html"))
+check("launcher: the update cache holds only a timestamp", stamp.read_text().strip().isdigit())
+stamp.write_text("1000\n")
+check("launcher: check resumes after one day", launch() == startup_url)
+stamp.unlink()
+skip.touch()
+direct_url = launch()
+check("launcher: offline shortcut", unquote(urlsplit(direct_url).path) == str(work / "Folio.html") and not stamp.exists(), direct_url)
 
-# ---------- A fake GitHub for the browser ----------
+# ---------- Local browser updater with intercepted, deterministic responses ----------
 class FakeGitHub:
     def __init__(self):
         self.info, self.files, self.hits, self.fail = None, {}, [], False
 
     def handle(self, route, request):
+        assert request.url.startswith(BASE) and request.method == "GET"
+        assert not {"referer", "cookie", "authorization"}.intersection(request.headers), request.headers
         path = request.url[len(BASE):]
         self.hits.append(path)
         if self.fail:
@@ -103,305 +140,101 @@ class FakeGitHub:
             return route.fulfill(status=200, body=self.files[path], headers=cors)
         return route.fulfill(status=404, body="404: Not Found", headers=cors)
 
-    def checks(self):
-        return sum(1 for p in self.hits if p == "main/version.json")
 
-
-STUB_PICKER = """
-window.showSaveFilePicker = async (opts) => {
-  window.__pickerOpts = opts;
-  return {
-    kind: 'file', name: 'Folio.html',
-    async queryPermission() { return 'granted'; },
-    async requestPermission() { return 'granted'; },
-    async getFile() { return new File([''], 'Folio.html'); },
+fake_directory = """
+async original => {
+  const file = data => ({
+    value: data,
+    async getFile() { return new File([this.value], "Folio.html") },
+    async isSameEntry(other) { return other === this },
     async createWritable() {
-      const parts = [];
-      return {
-        async write(d) { parts.push(d); },
-        async abort() {},
-        async close() {
-          const u8 = new Uint8Array(await new Blob(parts).arrayBuffer());
-          let s = '';
-          for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-          await window.__saveWritten(btoa(s));
-        },
-      };
-    },
-  };
-};
+      let bytes;
+      return { write: async x => bytes = x, close: async () => this.value = bytes, abort: async () => {} };
+    }
+  });
+  window.localPage = file(Uint8Array.from(atob(original), c => c.charCodeAt(0)));
+  window.backup = file(null);
+  window.showDirectoryPicker = async () => ({
+    getFileHandle: async () => window.localPage,
+    getDirectoryHandle: async (name, opts) => {
+      if (!opts?.create) throw new DOMException("missing", "NotFoundError");
+      window.backupName = name;
+      return { getFileHandle: async () => window.backup };
+    }
+  });
+}
 """
-NO_PICKER = "delete window.showSaveFilePicker; delete Window.prototype.showSaveFilePicker;"
-NOT_AUTOMATED = "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });"
-
-
-def site(name, html=HTML):
-    d = OUT / name
-    shutil.rmtree(d, ignore_errors=True)
-    d.mkdir(parents=True)
-    (d / "Folio.html").write_bytes(html)
-    return d / "Folio.html"
-
-
-def code_errors(logs):
-    """Errors from Folio's code (the browser's own "Failed to load resource" network lines aren't ours)."""
-    return [l for l in logs if l[0] == "pageerror" or (l[0] == "error" and "Failed to load resource" not in l[1])]
-
-
-def set_update_prefs(page, **kw):
-    page.evaluate("""(kw) => {
-        const p = JSON.parse(localStorage.getItem('pdf-toolkit/v2') || '{}');
-        p.update = Object.assign(p.update || {}, kw);
-        localStorage.setItem('pdf-toolkit/v2', JSON.stringify(p));
-    }""", kw)
-
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    writes, target = [], {"path": None}
-
-    def save_written(b64):
-        data = base64.b64decode(b64)
-        writes.append(data)
-        target["path"].parent.mkdir(parents=True, exist_ok=True)
-        target["path"].write_bytes(data)
-
-    def context(gh, picker=True, dark=False, automated=False):
-        ctx = browser.new_context(accept_downloads=True, viewport={"width": 1280, "height": 820}, color_scheme="dark" if dark else "light")
-        if not automated:
-            ctx.add_init_script(NOT_AUTOMATED)
-        ctx.add_init_script(STUB_PICKER if picker else NO_PICKER)
-        ctx.expose_function("__saveWritten", save_written)
-        ctx.route(BASE + "**", gh.handle)
-        ctx.route("https://example.com/**", lambda r, q: r.fulfill(status=200, body="ok", headers={"Access-Control-Allow-Origin": "*"}))
-        page = ctx.new_page()
-        logs = []
-        page.on("console", lambda m: logs.append((m.type, m.text)))
-        page.on("pageerror", lambda e: logs.append(("pageerror", str(e))))
-        return ctx, page, logs
-
-    def open_app(page, path):
-        page.goto(path.as_uri())
-        page.wait_for_selector("#home-version")
-
-    # ---------- Newer version: banner, dialog, "Not now" ----------
+    ctx = browser.new_context(accept_downloads=True)
     gh = FakeGitHub()
+    ctx.route("https://**/*", gh.handle)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(12000)
+    updater = (work / "Update Folio.html").as_uri()
+    def status(text):
+        page.locator("#heading").filter(has_text=text).wait_for()
+
+    page.goto(direct_url)
+    page.wait_for_selector("#home-greeting")
+    check("launcher: greeting rendered without a request", "Test • Mac & Co #" in page.inner_text("#home-greeting") and not gh.hits)
+    page.goto(startup_url)
+    page.wait_for_selector("#home-greeting")
+    check("launcher: missing feed opens offline app and retains greeting",
+          "Test • Mac & Co #" in page.inner_text("#home-greeting") and gh.hits == ["main/version.json"], gh.hits)
+    page.goto(startup_url)
+    page.wait_for_selector("#home-greeting")
+    check("launcher: at most one automatic check per day", gh.hits == ["main/version.json"], gh.hits)
+    page.goto(updater)
+    status("No update feed yet")
+    check("manual check: unpublished feed is explained", page.is_visible("#retry") and not page.is_visible("#install"))
+    gh.info = manifest(VERSION, HTML)
+    page.click("#retry")
+    status("Folio is up to date")
+    check("manual check: same release", not page.is_visible("#install"))
     gh.info = manifest(NEW, NEW_HTML)
-    ctx, page, logs = context(gh)
-    app = site("site-banner")
-    open_app(page, app)
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    banner = page.inner_text("#update-banner")
-    check("banner: shows the newer version and its summary", f"Folio {SHORT_NEW} is available" in banner and "watermarks" in banner, banner)
-    foot = page.inner_text("#home-version")
-    check("footer: current version and the new one", f"Folio {VERSION}" in foot and f"Folio {SHORT_NEW} is available" in foot, foot)
-    page.wait_for_timeout(400)
-    page.screenshot(path=str(SHOTS / "update-banner-light.png"))
-    page.click("#upd-whats-new")
-    page.wait_for_selector('#update-dialog [data-view="available"]')
-    dlg = page.inner_text("#update-dialog")
-    check("dialog: notes, privacy note and the automatic-check setting",
-          "Watermark: stamp text across your pages." in dlg and "your files never leave this computer" in dlg and "Check for updates automatically" in dlg, dlg)
-    check("dialog: Chrome offers to update in place", page.is_visible("#upd-update-now") and page.is_visible("#upd-download"))
-    page.screenshot(path=str(SHOTS / "update-dialog-light.png"))
-    page.keyboard.press("Escape")
-    page.click("#upd-later")
-    page.wait_for_timeout(300)
-    check("Not now: the banner goes away", page.locator("#update-banner").count() == 0)
-    set_update_prefs(page, last=0)
-    page.reload()
-    page.wait_for_selector("#home-version")
-    page.wait_for_timeout(2600)
-    check("Not now: stays hidden for that version after a new check", page.locator("#update-banner").count() == 0 and gh.checks() == 2, gh.checks())
-    gh.info = manifest(NEWER, as_version(HTML, NEWER))
-    set_update_prefs(page, last=0)
-    page.reload()
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    check("Not now: a later version shows again", f"Folio {major}.{minor + 2} is available" in page.inner_text("#update-banner"))
-    check("no errors from Folio's code", not code_errors(logs), code_errors(logs)[:4])
-    ctx.close()
-
-    # ---------- Same or older version: nothing; once a day at most ----------
-    for label, v in (("same", VERSION), ("older", "0.9.0")):
-        gh = FakeGitHub()
-        gh.info = manifest(v, as_version(HTML, v))
-        ctx, page, logs = context(gh)
-        open_app(page, site("site-same"))
-        page.wait_for_timeout(2600)
-        check(f"{label} version: no banner", gh.checks() == 1 and page.locator("#update-banner").count() == 0, gh.hits)
-        if label == "same":
-            page.reload()
-            page.wait_for_selector("#home-version")
-            page.wait_for_timeout(2600)
-            check("daily limit: no second check right away", gh.checks() == 1, gh.hits)
-            page.evaluate("() => { const p = JSON.parse(localStorage.getItem('pdf-toolkit/v2')); p.update.last = Date.now() - 25 * 3600e3; localStorage.setItem('pdf-toolkit/v2', JSON.stringify(p)); }")
-            page.reload()
-            page.wait_for_selector("#home-version")
-            page.wait_for_timeout(2600)
-            check("daily limit: checks again after a day", gh.checks() == 2, gh.hits)
-            page.click("#check-updates")
-            page.wait_for_selector('#update-dialog [data-view="uptodate"]')
-            check("Check for updates: says it's up to date", "Folio is up to date" in page.inner_text("#update-dialog"))
-            page.click("#upd-done")
-            gh.fail = True
-            page.click("#check-updates")
-            page.wait_for_selector('#update-dialog [data-view="check-failed"]')
-            check("Check for updates: says when GitHub can't be reached", "Couldn’t check for updates" in page.inner_text("#update-dialog"))
-            page.click("#upd-close")
-            gh.fail = False
-            page.uncheck("#home-version .upd-auto input")
-            set_update_prefs(page, last=0)
-            before = gh.checks()
-            page.reload()
-            page.wait_for_selector("#home-version")
-            page.wait_for_timeout(2600)
-            check("automatic checks off: no request", gh.checks() == before and not page.is_checked("#home-version .upd-auto input"), gh.hits)
-        ctx.close()
-
-    # ---------- Offline or failing: silent ----------
-    gh = FakeGitHub()
+    gh.info["html_url"] = BASE + "main/dist/Folio.html"
+    page.click("#retry")
+    status("Couldn’t check")
+    check("manual check: refuse unpinned paths", not page.is_visible("#install"))
     gh.info = manifest(NEW, NEW_HTML)
-    gh.fail = True
-    ctx, page, logs = context(gh)
-    open_app(page, site("site-offline"))
-    page.wait_for_timeout(2800)
-    check("failed check: no banner, nothing shown", gh.checks() == 1 and page.locator("#update-banner, .modal, .toast").count() == 0)
-    check("failed check: no errors from Folio's code", not code_errors(logs), code_errors(logs)[:4])
-    ctx.close()
-    gh = FakeGitHub()
-    gh.info = manifest(NEW, NEW_HTML)
-    ctx, page, logs = context(gh)
-    ctx.set_offline(True)
-    open_app(page, site("site-offline"))
-    page.wait_for_timeout(2600)
-    check("offline: doesn't even try", gh.checks() == 0, gh.hits)
-    ctx.set_offline(False)
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    check("back online: checks then", gh.checks() == 1)
-    ctx.close()
-
-    # ---------- Automated browsers never check by themselves ----------
-    gh = FakeGitHub()
-    gh.info = manifest(NEW, NEW_HTML)
-    ctx, page, logs = context(gh, automated=True)
-    open_app(page, site("site-auto"))
-    page.wait_for_timeout(2600)
-    check("automated browser: no automatic check", gh.checks() == 0)
-    ctx.close()
-
-    # ---------- Checksum mismatch is refused ----------
-    gh = FakeGitHub()
-    gh.info = manifest(NEW, NEW_HTML, sha_override=sha(b"something else"))
-    gh.files[f"v{NEW}/dist/Folio.html"] = NEW_HTML
-    ctx, page, logs = context(gh)
-    target["path"] = OUT / "site-bad" / "written.html"
-    writes.clear()
-    open_app(page, site("site-bad"))
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    page.click("#upd-update")
-    page.wait_for_selector('#update-dialog [data-view="mismatch"]', timeout=20000)
-    text = page.inner_text("#update-dialog")
-    check("mismatch: refused with a clear message", "Update stopped for safety" in text and "Nothing on this computer was changed" in text, text)
-    check("mismatch: nothing written", not writes)
-    gh.info = manifest(NEW, NEW_HTML)
-    gh.files[f"v{NEW}/dist/Folio.html"] = as_version(HTML, "9.9.9")
-    gh.info["html_sha256"], gh.info["html_size"] = sha(gh.files[f"v{NEW}/dist/Folio.html"]), len(gh.files[f"v{NEW}/dist/Folio.html"])
-    page.click("#upd-retry")
-    page.wait_for_selector('#update-dialog [data-view="mismatch"]', timeout=20000)
-    check("mismatch: a file claiming another version is refused too", not writes)
-    ctx.close()
-
-    # ---------- In place (Chrome/Edge): writes the verified file, reloads into it ----------
-    gh = FakeGitHub()
+    gh.info["paused"] = True
+    page.click("#retry")
+    status("Updates are paused")
+    check("manual check: paused releases cannot install", not page.is_visible("#install"))
     gh.info = manifest(NEW, NEW_HTML)
     gh.files[f"v{NEW}/dist/Folio.html"] = NEW_HTML
-    ctx, page, logs = context(gh)
-    app = site("site-inplace")
-    target["path"] = app
-    writes.clear()
-    open_app(page, app)
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    page.click("#upd-update")
-    page.wait_for_selector('#update-dialog [data-view="ready"]', timeout=20000)
-    ready = page.inner_text("#update-dialog")
-    check("in place: asks for the current Folio file, showing where it is", "choose your current Folio file" in ready and "site-inplace" in ready, ready)
-    page.click("#upd-choose")
-    page.wait_for_selector(f"text=Folio is updated to version {SHORT_NEW}.", timeout=20000)
-    check("in place: wrote exactly the new file", len(writes) == 1 and writes[0] == NEW_HTML)
-    check("in place: reloaded into the new version", page.evaluate("() => window.PDFToolkit.update.FOLIO_VERSION") == NEW and app.read_bytes() == NEW_HTML)
-    check("in place: no banner once up to date", page.locator("#update-banner").count() == 0)
-    check("in place: no errors from Folio's code", not code_errors(logs), code_errors(logs)[:4])
-    ctx.close()
-
-    # ---------- In place, but saved somewhere else ----------
-    gh = FakeGitHub()
+    page.evaluate("() => { delete window.showDirectoryPicker; delete Window.prototype.showDirectoryPicker; }")
+    page.click("#retry")
+    status("is available")
+    check("browser without a folder picker offers verified copy and command",
+          page.is_visible("#save") and not page.is_visible("#install") and "Update Folio.command" in page.inner_text("#steps"))
+    with page.expect_download() as d:
+        page.click("#save")
+    check("download: verified bytes and Mac filename", d.value.suggested_filename == "Folio.html" and d.value.path().read_bytes() == NEW_HTML)
+    status("Verified copy ready")
+    page.evaluate(fake_directory, base64.b64encode(HTML).decode())
+    gh.info = manifest(NEW, NEW_HTML, sha_override="0" * 64)
+    page.click("#retry")
+    page.click("#install")
+    status("Update stopped")
+    check("bad checksum: current file left alone", page.evaluate("() => !window.backupName && localPage.value.length") == len(HTML))
     gh.info = manifest(NEW, NEW_HTML)
-    gh.files[f"v{NEW}/dist/Folio.html"] = NEW_HTML
-    ctx, page, logs = context(gh)
-    app = site("site-elsewhere")
-    target["path"] = OUT / "site-elsewhere" / "Other folder" / "Folio.html"
-    writes.clear()
-    open_app(page, app)
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    page.click("#upd-update")
-    page.wait_for_selector("#upd-choose", timeout=20000)
-    page.click("#upd-choose")
-    page.wait_for_selector('#update-dialog [data-view="elsewhere"]', timeout=20000)
-    text = page.inner_text("#update-dialog")
-    check("saved elsewhere: explains where the new copy went", "wasn’t updated" in text and "Folio.html" in text and "site-elsewhere" in text, text)
-    check("saved elsewhere: this copy is unchanged", app.read_bytes() == HTML and writes and writes[0] == NEW_HTML)
-    ctx.close()
-
-    # ---------- Safari/Firefox: instructions and a verified download ----------
-    gh = FakeGitHub()
-    gh.info = manifest(NEW, NEW_HTML)
-    gh.files[f"v{NEW}/dist/Folio.html"] = NEW_HTML
-    ctx, page, logs = context(gh, picker=False, dark=True)
-    ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' });")  # Safari on a Mac
-    open_app(page, site("site-safari"))
-    check("no File System Access in this browser", page.evaluate("() => typeof window.showSaveFilePicker") == "undefined")
-    page.wait_for_selector("#update-banner.in", timeout=15000)
-    page.click("#upd-update")
-    page.wait_for_selector('#update-dialog [data-view="available"]')
-    text = page.inner_text("#update-dialog")
-    check("Safari: explains the Update Folio file", "Update Folio" in text and "replaces this copy and opens it" in text and "site-safari" in text, text)
-    check("Safari on a Mac: explains the one-time Open Anyway step", "Privacy & Security" in text and "Open Anyway" in text, text)
-    page.wait_for_timeout(300)
-    page.screenshot(path=str(SHOTS / "update-dialog-dark.png"))
-    with page.expect_download(timeout=20000) as dl:
-        page.click("#upd-download-new")
-    got = pathlib.Path(dl.value.path()).read_bytes()
-    check("Safari: downloads the verified new Folio.html", got == NEW_HTML and dl.value.suggested_filename == "Folio.html", dl.value.suggested_filename)
-    page.wait_for_selector('#update-dialog [data-view="saved"]')
-    check("Safari: says what to do with it", "in place of the old Folio.html" in page.inner_text("#update-dialog"))
-    page.click("#upd-done")
-    page.screenshot(path=str(SHOTS / "update-banner-dark.png"))
-
-    # ---------- SHA-256 without WebCrypto matches hashlib ----------
-    lengths = [0, 1, 3, 55, 56, 63, 64, 65, 119, 120, 1000, 100003]
-    got = page.evaluate("""(lengths) => lengths.map((n) => {
-        const b = new Uint8Array(n);
-        for (let i = 0; i < n; i++) b[i] = (i * 31 + 7) & 255;
-        return window.PDFToolkit.update.sha256Fallback(b);
-    })""", lengths)
-    want = [sha(bytes(((i * 31 + 7) & 255) for i in range(n))) for n in lengths]
-    check("SHA-256 fallback matches hashlib", got == want, [n for n, a, b in zip(lengths, got, want) if a != b])
-
-    # ---------- The network lock ----------
-    res = page.evaluate(f"""async () => {{
-        const tryFetch = async (u) => {{ try {{ const r = await fetch(u); return r.ok ? 'ok' : 'status ' + r.status; }} catch (e) {{ return 'blocked'; }} }};
-        return {{
-            other: await tryFetch('https://example.com/steal'),
-            otherRepo: await tryFetch('https://raw.githubusercontent.com/someone/else/main/version.json'),
-            escape: await tryFetch('{BASE}../../someone/else/main/x.json'),
-            ours: await tryFetch('{BASE}main/version.json'),
-        }};
-    }}""")
-    check("CSP: other sites are blocked", res["other"] == "blocked", res)
-    check("CSP: other GitHub repos are blocked", res["otherRepo"] == "blocked" and res["escape"] == "blocked", res)
-    check("CSP: Folio's own version.json is allowed", res["ours"] == "ok", res)
+    page.click("#retry")
+    page.click("#install")
+    status("Folio is updated")
+    hashes = page.evaluate("async () => [await digest(localPage.value),await digest(backup.value),backupName]")
+    check("browser update: old file backed up, new bytes verified",
+          hashes[:2] == [sha(NEW_HTML), sha(HTML)] and hashes[2].startswith("Folio-backup-" + VERSION), hashes)
+    check("updater: no page errors", not errors, errors)
+    check("updater: requests limited to release feed and numeric version",
+          set(gh.hits) == {"main/version.json", f"v{NEW}/dist/Folio.html"}, gh.hits)
     ctx.close()
     browser.close()
+
 
 
 # ---------- The updater script (Mac/Linux), against a local server ----------
@@ -484,6 +317,13 @@ publish(bad)
 rc, out = run_updater(folder("upd-dots"))
 check("updater: refuses links that climb out of Folio's folder", rc == 1 and "didn't look right" in out, out)
 
+bad = manifest(NEW, NEW_HTML, base=local)
+bad["helper_sha256"] = "0" * 64
+publish(bad)
+d = folder("bad-helper")
+rc, out = run_updater(d)
+check("updater: bad scanner checksum leaves both files alone",
+      rc == 1 and (d / "Folio.html").read_bytes() == HTML and (d / "folio-scan-helper.py").read_bytes() == b"# old helper\n", out)
 publish(manifest(NEW, NEW_HTML, base=local))
 old_one = HTML.replace(f'<meta name="folio-version" content="{VERSION}">\n'.encode(), b"")
 d = folder("upd-first", html=old_one, helper=None)
@@ -499,20 +339,6 @@ check("updater: leaves other HTML files alone", rc == 1 and "doesn't look like F
 rc, out = run_updater(folder("upd-offline"), base=f"http://127.0.0.1:{free_port()}/")
 check("updater: says when it can't reach GitHub", rc == 1 and "Couldn't reach GitHub" in out, out)
 server.shutdown()
-
-# The Windows updater's PowerShell part runs too, where PowerShell is installed.
-if shutil.which("pwsh"):
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Quiet, directory=str(srv_root)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    d = folder("upd-win")
-    shutil.copy2(DIST / "Update Folio.bat", d / "Update Folio.bat")
-    env = dict(os.environ, FOLIO_UPDATE_BASE=local, FOLIO_UPDATE_NO_OPEN="1", FOLIO_SELF=str(d / "Update Folio.bat"), FOLIO_DIR=str(d) + os.sep)
-    cmd = "$t = [IO.File]::ReadAllText($env:FOLIO_SELF); $i = $t.IndexOf('##POWER' + 'SHELL##'); Invoke-Expression $t.Substring($i)"
-    r = subprocess.run(["pwsh", "-NoProfile", "-Command", cmd], env=env, capture_output=True, text=True, timeout=180)
-    check("Windows updater (PowerShell part): replaces an old copy", r.returncode == 0 and (d / "Folio.html").read_bytes() == NEW_HTML, r.stdout + r.stderr)
-    server.shutdown()
-else:
-    print("SKIP Windows updater: PowerShell (pwsh) isn't installed here")
 
 failed = [r for r in results if not r[1]]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

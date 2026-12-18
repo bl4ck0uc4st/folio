@@ -1,5 +1,6 @@
 """Edit PDF and Sign PDF: drive the editor like a person would, then check the saved PDF."""
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -182,7 +183,7 @@ with sync_playwright() as p:
     check("edit: highlight tinted yellow", hl[2] < 200 and hl[0] > 200, hl)
     im2 = render(str(path), 2, 72)
     im2.save(OUT / "page2.png")
-    check("edit: Z9 drawn over original", True)
+    check("edit: replacement drawn on page 2", "Z9" in t[1] and "A2" not in t[1].replace("TOPMARK A2", "") and im2.crop((210, 320, 420, 440)).convert("L").getextrema()[0] < 80)
 
     # ---------- Rotated page: b.pdf page 2 has /Rotate 90 ----------
     page.click("text=Choose another PDF")
@@ -204,11 +205,18 @@ with sync_playwright() as p:
     d.value.save_as(path)
     page.wait_for_selector("#busy", state="hidden")
     bbox = subprocess.run(["pdftotext", "-bbox", "-f", "2", "-l", "2", str(path), "-"], capture_output=True, text=True).stdout
-    im = render(str(path), 2, 72)
+    # At 72 dpi thin 12 pt glyphs can consist mostly of antialiased pixels.
+    # Check both the true word positions in points and the ink at double resolution.
+    im = render(str(path), 2, 144)
     check("rotated: rendered landscape", im.size[0] > im.size[1], im.size)
-    crop = im.crop((40, 30, 260, 80))
+    crop = im.crop((80, 60, 520, 160))
     dark = sum(1 for x in range(crop.size[0]) for y in range(crop.size[1]) if sum(crop.getpixel((x, y))) < 300)
-    check("rotated: note drawn upright top-left", dark > 80 and "ROTATED" in bbox, dark)
+    words = {w: (float(x), float(y)) for x, y, w in re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>(ROTATED|NOTE)</word>', bbox)}
+    left, top = words.get("ROTATED", (-1, -1))
+    right, end_y = words.get("NOTE", (-1, -1))
+    check("rotated: note drawn upright top-left",
+          abs(left - 60) < 2 and 45 <= top <= 65 and left < right < 200 and abs(top - end_y) < 2 and dark > 320,
+          (words, dark))
 
     # ---------- Sign ----------
     page.goto(APP + "#/sign")

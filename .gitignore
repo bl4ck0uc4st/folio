@@ -1,6 +1,13 @@
 node_modules/
 build/app.js
 dist/version.json
-dist/Folio.zip
 dist/Update Folio.command
-dist/Update Folio.bat
+dist/Start Folio.command
+dist/Start Phone Scan.command
+dist/Update Folio.html
+dist/Read me.txt
+dist/NOTICES.txt
+dist/CREDITS.txt
+__pycache__/
+*.pyc
+.DS_Store

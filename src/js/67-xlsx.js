@@ -375,7 +375,7 @@ function drawSheetPage(pc, S, book, P, scale, opts, pageNo, pageCount) {
     if (!d.text) continue;
     const baseFont = { name: xf.font.name, size: xf.font.size, bold: xf.font.bold, italic: xf.font.italic, underline: xf.font.underline, strike: xf.font.strike, vert: xf.font.vert, color: d.color || xf.font.color || [0, 0, 0] };
     const pieces = d.runs ? d.runs.filter((r) => r.text).map((r) => ({ text: r.text, font: { ...baseFont, ...(r.font ? Object.fromEntries(Object.entries(r.font).filter(([, v]) => v != null && v !== false)) : {}), color: (r.font && r.font.color) || baseFont.color } })) : [{ text: d.text, font: baseFont }];
-    const pad = 2 + xf.indent * 9;
+    const pad = 2 + (Number.isFinite(xf.indent) ? xf.indent : 0) * 9;
     const items = measurePieces(pieces);
     let lines, left = b.x, width = b.w;
     if (xf.wrap) lines = breakLines(items, { width: Math.max(4, b.w - pad - 2), left: 0, firstLine: 0, align: d.h === 'center' || d.h === 'centerContinuous' ? 'center' : d.h === 'right' ? 'right' : d.h === 'justify' ? 'justify' : 'left' });

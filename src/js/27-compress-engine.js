@@ -6,6 +6,7 @@
    3. Recompresses everything else losslessly, drops unused objects and saves with object streams.
    The result is reopened as a check before anyone sees it. */
 const LEVELS = {
+  lossless: { lossless: true },
   light: { dpi: 225, over: 1.3, q: 0.85, flatDpi: 200, flatQ: 0.82 },
   balanced: { dpi: 150, over: 1.25, q: 0.75, flatDpi: 150, flatQ: 0.72 },
   strong: { dpi: 110, over: 1.15, q: 0.6, flatDpi: 110, flatQ: 0.58 },
@@ -836,7 +837,7 @@ const Squeeze = (() => {
     const ctx = doc.context;
     const say = (i, n, t) => (progress ? progress.update(i, n, `${label}: ${t}`) : null);
     await say(null, null, 'looking inside…');
-    dropPrivate(ctx);
+    if (!lvl.lossless) dropPrivate(ctx);
     sweep(ctx);
     const shared = dedupe(ctx);
     sweep(ctx);
@@ -860,7 +861,9 @@ const Squeeze = (() => {
       const ms = ctx.lookup(m);
       if (ms instanceof PDFStream && ms.dict.get(K.Matte)) { fixed.add(m); list.forEach((p) => fixed.add(p)); }
     }
-    const jobs = [...infos].filter(([ref, i]) => i.plan && (parents.has(ref) || ctx.lookup(ref).getContents().length >= 6000));
+    // Lossless keeps image samples and dimensions intact. It can still remove
+    // stream wrappers, recompress Flate data and share identical objects.
+    const jobs = lvl.lossless ? [] : [...infos].filter(([ref, i]) => i.plan && (parents.has(ref) || ctx.lookup(ref).getContents().length >= 6000));
     const touched = new Set();
     let pictures = 0, resized = 0;
     for (let k = 0; k < jobs.length; k++) {
@@ -897,12 +900,14 @@ const Squeeze = (() => {
 
   /* Last resort: every page becomes a picture at the strength's resolution. */
   async function flatten(src, lvl, progress, label = 'Compressing') {
+    if (lvl.lossless) return null;
     const out = await newDoc();
     for (let i = 0; i < src.pages; i++) {
       await addRasterPage(out, src, i, 0, lvl.flatDpi, lvl.flatQ);
       if (progress) await progress.update(i + 1, src.pages, `${label}: page ${i + 1} of ${src.pages}`);
     }
-    return out.save({ useObjectStreams: true, addDefaultPage: false });
+    const bytes = await out.save({ useObjectStreams: true, addDefaultPage: false });
+    return (await opens(bytes, src.pages)) ? bytes : null;
   }
 
   return { compress, flatten, resample, lexOps };

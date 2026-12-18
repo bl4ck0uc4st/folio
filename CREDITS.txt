@@ -1,0 +1,24 @@
+Folio for Mac · Glacier
+Created by Vraj Patel
+https://github.com/bl4ck0uc4st/folio
+
+Based on the Mac 1.1.0 source (c4ea3278815f7074e3821cccf020a85da64a32ad).
+The Glacier interface, illustrations, folded F, scanner workflow and
+updater are adapted from Folio Windows 1.5.0 by the same author.
+https://github.com/bl4ck0uc4st/Folio-Windows
+
+Bundled libraries and fonts
+- pdf-lib (MIT) https://github.com/Hopding/pdf-lib
+- PDF.js (Apache-2.0) https://github.com/mozilla/pdf.js
+- fflate (MIT) https://github.com/101arrowz/fflate
+- SortableJS (MIT) https://github.com/SortableJS/Sortable
+- QR Code Generator for JavaScript by Kazuhiko Arase (MIT)
+  https://github.com/kazuhikoarase/qrcode-generator
+- DM Sans by the DM Sans Project Authors (SIL Open Font License 1.1)
+- Carlito and Caladea (SIL Open Font License 1.1)
+- DrawingML preset geometry, ECMA-376 definitions distributed with
+  Apache POI (Apache-2.0) https://github.com/apache/poi
+
+These links are for attribution. The document workspace uses local copies.
+The program retains the original library notices. See NOTICES.txt for
+additional copyright and license information.

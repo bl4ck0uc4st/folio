@@ -694,6 +694,7 @@ function ptGeom(pg) {
     g.sv = Math.abs(g.size) * ly;
     g.adv = g.tx * lx;
     g.hs = ly ? (g.Th * lx) / ly : 1;
+    g.skew = Math.atan2(-(V[2] * g.dx + V[3] * g.dy), Math.abs(V[2] * g.dy - V[3] * g.dx));
     g.mir = V[0] * V[3] - V[1] * V[2] > 0;
     g.u = ptUni(g.f, g.code);
   }
@@ -716,7 +717,43 @@ function ptWhy(g) {
 }
 function ptCss(g) {
   const col = g.Tr === 1 || g.Tr === 5 ? g.stroke : g.fill;
-  return { family: g.f.css, bold: g.f.bold, italic: g.f.italic, color: '#' + rgbToHex(ptRgb(col)), hs: g.hs, ls: g.Tc * g.Th * g.lx, ws: g.Tw * g.Th * g.lx };
+  const outline = g.Tr === 1 || g.Tr === 2;
+  return {
+    family: g.f.css, bold: g.f.bold, italic: g.f.italic, color: '#' + rgbToHex(ptRgb(col)),
+    hs: g.hs, ls: g.Tc * g.Th * g.lx / g.hs, ws: g.Tw * g.Th * g.lx / g.hs,
+    alpha: g.Tr === 1 ? g.CA : g.ca, skew: g.skew, strokeOnly: g.Tr === 1,
+    stroke: outline ? '#' + rgbToHex(ptRgb(g.stroke)) : null,
+    strokeWidth: outline ? g.lw * Math.hypot(g.ctm[0], g.ctm[1]) : 0,
+    blend: g.bm && g.bm.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
+  };
+}
+// A label, value and suffix on the same baseline can use different fonts
+// or inks. Keep a full-line target as well as one target for each style.
+function ptStyleParts(line) {
+  if (line.why || line.dups.length) return null;
+  const sameColor = (a, b) => a === b || (a.k === b.k && a.obj === b.obj && a.v.join() === b.v.join());
+  const same = (a, b) => a.f === b.f && a.Tr === b.Tr && a.ca === b.ca && a.CA === b.CA && a.bm === b.bm &&
+    Math.abs(a.sv - b.sv) < 0.1 && Math.abs(a.hs - b.hs) < 0.01 && Math.abs(a.skew - b.skew) < 0.01 &&
+    sameColor(a.fill, b.fill) && (!a.Tr || (a.lw === b.lw && sameColor(a.stroke, b.stroke)));
+  const runs = [];
+  let run;
+  line.units.forEach(({ g, ch }, i) => {
+    if (!g || !ch.trim()) return;
+    if (run && same(run.first, g)) { run.end = i; run.last = g; }
+    else { run = { start: i, end: i, first: g, last: g }; runs.push(run); }
+  });
+  if (runs.length < 2) return null;
+  return runs.map(({ start, end, first, last }, i) => {
+    const units = line.units.slice(start, end + 1);
+    const next = runs[i + 1];
+    const w = last.al + last.adv - first.al;
+    return {
+      ...line, units, text: ptDisplay(units).disp, glyphs: units.filter(u => u.g).map(u => u.g),
+      x: first.x, y: first.y, w, size: first.sv, css: ptCss(first),
+      maxWidth: next && Math.max(w, next.first.al - first.al - 0.15 * first.sv),
+      font: { name: first.f.name, bold: first.f.bold, italic: first.f.italic, serif: first.f.serif, mono: first.f.mono },
+    };
+  });
 }
 function ptSegments(pg) {
   const gl = pg.glyphs.filter((g) => g.sv >= 1 && g.sv < 3000 && isFinite(g.x) && isFinite(g.y));
@@ -805,7 +842,12 @@ function ptPage(eng, i) {
     const vt = (await pd.getPage(i + 1)).getViewport({ scale: 1 }).transform;
     const pg = ptRun(eng, i, false, vt);
     ptGeom(pg);
-    pg.segs = ptSegments(pg);
+    pg.lines = ptSegments(pg);
+    for (const line of pg.lines) line.parts = ptStyleParts(line);
+    // Stable indices for preview, undo and export, even if the user changes
+    // how text is grouped after an edit.
+    pg.segs = pg.lines.flatMap(line => line.parts || [line]).concat(pg.lines.filter(line => line.parts));
+    pg.segs.forEach((s, n) => { s.n = n; });
     eng.counted.add(i);
     return pg;
   })();
@@ -818,7 +860,7 @@ function ptPage(eng, i) {
 async function ptSegs(src, i) {
   const eng = await ptEngine(src);
   if (!eng) return null;
-  try { return (await ptPage(eng, i)).segs; } catch (e) { console.warn('Folio text engine: page', i + 1, e); return null; }
+  try { return (await ptPage(eng, i)).lines; } catch (e) { console.warn('Folio text engine: page', i + 1, e); return null; }
 }
 /* Notes which glyphs every font uses on every page, so subset fonts are only asked for letters they contain. */
 function ptScanAll(eng) {
@@ -911,7 +953,7 @@ function ptRaster(bx, text, family, bold, italic, rgb) {
   return ref ? { ref, w: adv, pad, cw, h: ch, below: ch - base } : null;
 }
 /* Writes new text in the style of glyph A, starting at text matrix Tm0. Returns the operators and where the pen ended. */
-async function ptEmitText(bx, ra, A, Tm0, text, lineStart, lead, seg) {
+async function ptEmitText(bx, ra, A, Tm0, text, lineStart, lead, seg, maxWidth = 0) {
   const f = A.f, size = A.size, Th = A.Th;
   const prefer = new Map();
   for (const g of seg.glyphs) if (g.f === f && g.u && !prefer.has(g.u)) prefer.set(g.u, g.code);
@@ -968,6 +1010,11 @@ async function ptEmitText(bx, ra, A, Tm0, text, lineStart, lead, seg) {
     }
   }
   flush();
+  if (maxWidth > 0 && penX * A.lx > maxWidth) {
+    // Condense only this run. The adjacent ink and original baseline stay put.
+    const ratio = maxWidth / (penX * A.lx);
+    Tm0 = ptMul([ratio, 0, 0, 1, 0, 0], Tm0);
+  }
   const ops = 'q\n' + ptStateOps(ra, A) + 'BT\n' + ptTextParams(A) + `${ptM(Tm0)} Tm\n` + body + 'ET\nQ\n';
   return { ops, penX, lineY };
 }
@@ -1058,6 +1105,11 @@ async function ptPlan(bx, ra, seg, text) {
   const { disp, map } = ptDisplay(units);
   const b = String(text).replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
   if (b === disp) return { remove: [], ops: '' };
+  if (seg.maxWidth && b && !b.includes('\n')) {
+    const g = seg.glyphs[0];
+    const rendered = await ptEmitText(bx, ra, g, g.tm, b, 0, 0, seg, seg.maxWidth);
+    return { remove: seg.glyphs.slice(), ops: rendered.ops };
+  }
   const runs = ptDiff(disp, b);
   // One glyph can stand for several letters (ligatures): a boundary inside one moves to its edge, on the changed side.
   for (let k = 0; k + 1 < runs.length; k++) {

@@ -32,11 +32,24 @@ async function classify(file) {
   return null;
 }
 
-async function createSource(file, kind) {
+async function createSource(file, kind, tool) {
   const src = { id: uid('s'), kind, name: file.name || (kind === 'pdf' ? 'Document.pdf' : 'Pasted image.png'), size: file.size, file };
   if (kind === 'pdf') {
     src.bytes = new Uint8Array(await file.arrayBuffer());
+    // Password removal verifies the encrypted bytes once, when the user submits the panel.
+    // Don't ask PDF.js to open or thumbnail the original in this flow.
+    if (tool?.rawPdf) {
+      if (indexOfBytes(src.bytes.subarray(0, 1024), PDF_SIG) < 0) {
+        toast(`“${src.name}” does not look like a PDF.`, 'error');
+        return null;
+      }
+      sources.set(src.id, src);
+      return src;
+    }
     src.encrypted = looksEncrypted(src.bytes);
+    src.readOnly = !!tool?.readOnly;
+    src.forFormTool = tool?.id === 'xfa';
+    src.readForms = src.readOnly || tool?.id === 'edit' || tool?.id === 'sign';
     try {
       const pd = await getPdfjs(src);
       src.pages = pd.numPages;
@@ -63,7 +76,7 @@ async function createSource(file, kind) {
   } else {
     src.bytes = new Uint8Array(await file.arrayBuffer());
   }
-  if (kind === 'pdf') noteAdobeForm(src); // runs in the background; points Adobe-only forms to Fill Adobe form
+  if (src.xfa && !src.readForms && !src.forFormTool) noteAdobeForm(src);
   sources.set(src.id, src);
   return src;
 }
@@ -78,7 +91,7 @@ function getPdfjs(src) {
     const task = pdfjsLib.getDocument({
       data: src.bytes.slice(),
       isEvalSupported: false,
-      enableXfa: false,
+      enableXfa: !!src.readForms,
       disableAutoFetch: true,
       disableStream: true,
       verbosity: 0,
@@ -87,10 +100,24 @@ function getPdfjs(src) {
       const wrong = reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
       askPassword(src.name, wrong).then((pw) => {
         if (pw == null) { src.pwCancelled = true; task.destroy(); }
-        else { src.encrypted = true; src.password = pw; update(pw); }
+        else {
+          src.encrypted = true;
+          src.needsPassword = true;
+          if (!src.readOnly) src.password = pw;
+          update(pw);
+        }
       });
     };
-    src._pdfjs = task.promise.then((pd) => { if (src.encrypted) checkCrypt(src); return pd; });
+    src._pdfjs = task.promise.then(async (pd) => {
+      const info = await pd.getMetadata().then((m) => m.info).catch(() => null);
+      src.xfa = !!(pd.isPureXfa || info?.IsXFAPresent);
+      src.signed = !!info?.IsSignaturesPresent;
+      if (info) src.encrypted = !!info.EncryptFilterName;
+      if (src.encrypted && !src.readOnly) checkCrypt(src);
+      // The separate form filler re-opens XFA documents. Other tools only need the handler.
+      if (!src.xfa && !src.forFormTool) delete src.password;
+      return pd;
+    });
     src._pdfjs.catch(() => { src._pdfjs = null; });
   }
   return src._pdfjs;

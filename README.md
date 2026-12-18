@@ -1,107 +1,133 @@
-# Folio
+<p align="center"><img src="docs/glacier.svg" alt="" width="66"></p>
+<h1 align="center">Folio for Mac</h1>
+<p align="center"><b>Glacier 1.5.0</b> · 24 PDF tools · Works offline in your browser</p>
 
-PDF tools that run entirely on your Mac. Folio is one HTML file: open it in Safari or Chrome and merge, split, sign, edit and convert documents without uploading anything. Your files never leave your computer: the page's security settings block every network connection except two optional ones, the update check (it only asks GitHub for the newest version number) and the scan helper on your own computer.
+<p align="center">
+  <a href="https://raw.githubusercontent.com/bl4ck0uc4st/folio/main/dist/Folio.zip"><strong>Download Folio for Mac · Folio.zip</strong></a>
+  &nbsp; · &nbsp; <a href="#automatic-updates">Automatic updates</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">Release history</a>
+</p>
 
-![Folio home screen](docs/screenshots/home.png)
+**Your files stay on your Mac.** Read, edit, sign and convert documents in Safari or Chrome. No account or PDF upload is required.
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/sign.png" alt="Sign PDF"></td>
-    <td><img src="docs/screenshots/edit.png" alt="Edit PDF in dark mode"></td>
-  </tr>
-  <tr>
-    <td align="center">Sign PDF</td>
-    <td align="center">Edit PDF (dark mode)</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/merge.png" alt="Merge PDF"></td>
-    <td><img src="docs/screenshots/scan.png" alt="Scan to PDF with your phone"></td>
-  </tr>
-  <tr>
-    <td align="center">Merge PDF</td>
-    <td align="center">Scan to PDF with your phone</td>
-  </tr>
-</table>
+1. Extract **Folio.zip** into a new folder and keep all nine files together.
+2. Open **Start Folio.command** in Finder for automatic update checks. To open the workspace completely offline, double-click **Folio.html**.
+3. Drop a PDF onto Home to read it. Drop several to merge them, or press **⌘K** to find a tool.
 
-## Use it
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+  <img src="docs/screenshots/home.png" alt="Glacier workspace with five quick actions, categories, a tool search and the Light and Dark switch">
+</picture>
 
-1. Download **[Folio.zip](https://github.com/bl4ck0uc4st/folio/releases/latest/download/Folio.zip)** from the [latest release](https://github.com/bl4ck0uc4st/folio/releases/latest) and unzip it. Keep the Folio folder somewhere permanent, like Documents.
-2. Double-click **Folio.html**. It opens in your browser and works with Wi-Fi turned off.
+## Privacy
 
-Pick a tool on the home screen, then drop your files into it or press **⌘O**. Press **/** on the home screen (or **⌘K** anywhere) to search for a tool.
+The PDF workspace processes files in your browser. Its network policy blocks internet requests. It can connect to the optional scanner on this Mac at `127.0.0.1:47321`. The separate updater contacts GitHub for release information and downloads. It sends no files, filenames, passwords or signatures.
 
-## Updating
+- The browser can remember your theme, display name, favorites, recent **tools** and other preferences. Choose **Remember on this Mac** to save a signature. Click the shield to clear saved signatures.
+- For local storage, save your downloads outside iCloud Drive or any other synced folders. Close the tab when you're finished.
+- Opening **Folio.html** directly skips update checks. Following a GitHub link opens a separate tab.
 
-When you're online, Folio checks at most once a day whether there's a newer version and, if so, shows a note at the top of the page. The check only asks GitHub for the newest version number; nothing else is sent. You can turn it off, or check by hand, at the bottom of the home screen.
+## Automatic updates
 
-- **Chrome or Edge:** click **Update** in the note. Folio downloads the new version, checks its fingerprint (SHA-256), and replaces your Folio file. The first time, it asks you to choose your current Folio.html; after that it's one click.
-- **Safari, Firefox or any browser:** double-click **Update Folio** in your Folio folder (`Update Folio.command` on a Mac, `Update Folio.bat` on Windows). It downloads the new version, checks it, keeps your old copy in "Older versions" and opens the new one. Or let Folio download the new Folio.html and swap it in yourself.
+**Start Folio.command** checks the [Mac update feed](https://raw.githubusercontent.com/bl4ck0uc4st/folio/main/version.json) once a day when you launch it. If a newer version is available, Folio asks before installing it. The workspace still opens if you’re offline. Put an empty **Folio-Offline.txt** beside the launcher to skip automatic checks.
 
-The first time you open the updater on a Mac, macOS may say Apple could not verify it, because it's a script that isn't signed with a paid Apple developer account. Click **Done**, then open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** (on macOS 14 and earlier you can right-click it and choose **Open** instead). You only need to do this once. On Windows, if SmartScreen appears, click **More info › Run anyway**.
+**Upgrading from 1.0 or 1.1?** [Download the complete Mac ZIP](https://raw.githubusercontent.com/bl4ck0uc4st/folio/main/dist/Folio.zip) once to get the new launchers and updater. Save your work, close open tabs and keep a copy of your old folder. A page-only update brings you the PDF tools but does not add launchers. Browser preferences may depend on your file path and profile.
 
-## Tools
+- **Updates → Check for updates** opens the separate updater on demand. Chrome can back up and replace Folio.html in a folder you select. Safari can download a verified copy for manual replacement.
+- **Update Folio.command** verifies the latest page and bundled scanner against their published SHA-256 fingerprints and backs up the previous files in **Older versions**.
+- The command files are unsigned. If macOS blocks a script, leave it blocked and use **Folio.html** and **Update Folio.html** directly.
 
-| Group | Tools |
+## Start from Home
+
+Press **⌘O** to choose files or drop them on Home. Photos open in JPG to PDF. Word, Excel, CSV and PowerPoint files open in their respective converters. Press **Enter** in search to open the first result.
+
+Choose **Light** or **Dark** at any time without closing a document. Star a tool to keep it in Favorites. Click the profile icon to set your greeting.
+
+| Workspace | Tools |
 | --- | --- |
-| Organize | Merge PDF, Split & delete pages, Organize pages, Rotate PDF (whole file or single pages), Crop PDF |
-| Edit & sign | Edit PDF (text, notes, highlight, draw, shapes, pictures, white-out, redact), Sign PDF, Fill Adobe form, Page numbers, Add watermark |
-| Protect | Lock PDF (add a password), Unlock PDF (remove a password or printing and copying limits) |
+| Organize | PDF Reader, Merge PDF, Organize pages, Split & delete, Rotate PDF, Crop PDF |
+| Edit & sign | Edit PDF, Sign PDF, Fill Adobe form, Page numbers, Watermark PDF |
+| Protect PDF | Lock PDF, Unlock PDF, Remove PDF Password |
 | Optimize | Compress PDF |
-| Convert to PDF | JPG to PDF, Scan to PDF (with your phone), Word to PDF, PowerPoint to PDF, Excel/CSV to PDF |
-| Convert from PDF | PDF to JPG, PDF to Word, PDF to PowerPoint, PDF to Excel |
+| Convert to PDF | JPG to PDF, Scan to PDF, Word to PDF, Excel to PDF, PowerPoint to PDF |
+| Convert from PDF | PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint |
 
-## Scan to PDF
+| [Sign PDF](docs/screenshots/sign.png) | [Edit PDF](docs/screenshots/edit.png) |
+| --- | --- |
+| ![Sign PDF](docs/screenshots/sign.png) | ![Edit PDF in dark mode](docs/screenshots/edit.png) |
+| ![Scan to PDF](docs/screenshots/scan.png) | ![Remove PDF Password](docs/screenshots/remove.png) |
 
-Scanning with your phone needs a tiny helper that runs on your Mac, so the phone can send photos over your Wi-Fi.
+## What changed in 1.5.0
 
-1. In Folio, open **Scan to PDF** and click **Save scan helper** (or use [`dist/folio-scan-helper.py`](dist/folio-scan-helper.py)).
-2. Open Terminal and run the command Folio shows you. It looks like `python3 ~/Downloads/folio-scan-helper.py <pairing code>`.
-3. The first time, macOS may offer to install developer tools (they include Python) and ask whether Python can accept incoming connections. Allow both.
-4. Scan the QR code with your phone's camera, take your photos, and tap **Save** on the phone.
+Glacier brings the Windows workspace, logo, light and dark themes, favorites, recent tools and quick actions to Mac. It keeps the Mac form editor and Command shortcuts. See the [release history](CHANGELOG.md) for changes since 1.0.
 
-The helper only talks to devices on your own network and stops by itself after 30 minutes without use.
+- **Read and fill forms.** PDF Reader can display supported Adobe XFA forms, including some that open to a “Please wait” page elsewhere. Choose **Fill Adobe form** to change and save answers. Use desktop Acrobat Reader for required scripts, validation and barcodes.
+- **Edit existing text.** Change part of a line or the whole line. Folio tries to preserve the existing font, size, background and color. Use **Redact** for sensitive information. A white box or a text replacement can leave the original content recoverable.
+- **Add a watermark.** Preview text or a logo, adjust placement, and choose pages.
+- **Compress and compare.** Compare the result with the original before saving. Optional flattening turns pages into images, which removes selectable text and interactive fields.
 
-## Good to know
+### Choose the right password tool
 
-- **Edit text** changes the words in place, in the document's own font, size and color, without covering the background. When the document's font doesn't include a letter you type, that word uses the closest built-in font.
-- **Fill Adobe form** opens forms that other apps show as "Please wait…", like IRCC immigration forms. Buttons inside a form (like IRCC's **Validate**) only work in Adobe Reader, so if a form asks you to validate it, do that last step there.
-- **Locked PDFs** open in every tool once you type the password, and keep their real text. What you save from other tools comes out unlocked; use **Lock PDF** to add a password again.
-- Word, PowerPoint and Excel files are laid out by Folio itself, using look-alike fonts. Simple documents come out very close to the original; for a pixel-perfect copy of a complex layout, use the app's own **File › Save As › PDF**.
-- Charts in Office files and old Windows pictures (EMF/WMF) appear as gray boxes.
-- Text in non-Latin scripts in Office files is drawn as pictures, so it can't be searched or copied in the PDF.
-- Password-protected Office files need the password removed first.
+| Goal | Tool | Result |
+| --- | --- | --- |
+| Require a password | Lock PDF | Saves a protected copy. |
+| Read a protected PDF | Unlock PDF | Opens PDF Reader for this session. The file keeps its password. |
+| Save a copy that opens without a password | Remove PDF Password | Verifies the current password and creates a separate PDF. A restricted file that opens freely requires its owner password. |
 
-## Build from source
+Keep your original file. Changes may invalidate a digital signature. Other tools can export unencrypted copies, so use Lock PDF on the result when needed.
 
-Requires Node.js and Python 3.
+### Scan from a phone
+
+1. Connect the Mac and phone to the same trusted private Wi-Fi. Open **Start Phone Scan.command** in the extracted folder. The helper needs Python 3.8 or later and uses only the standard library.
+2. Scan the QR code with your phone. Photograph each page or select images. On your Mac, review, crop, rotate and reorder the pages.
+3. Choose **Create PDF**, then **Stop phone scanning**. The helper clears its in-memory images when it closes. It also shuts down after 30 minutes of inactivity.
+
+Photos travel over local HTTP. Keep the pairing link private. To use an open Folio tab, select **Pair this tab** in Scan to PDF. You can also add photos directly from your Mac without a helper.
+
+## Conversion limits
+
+Office conversion approximates the original layout. Complex charts, old EMF/WMF images and non-Latin text may render differently. Open protected Office documents in their original app and export an unprotected copy first. Scans without a text layer remain images. Folio has no OCR.
+
+## Build and test
+
+<details>
+<summary>Build instructions and developer tests</summary>
+
+Use Python 3.10 or newer and Node.js. To rebuild the supplied source archive offline, run the following from its root.
 
 ```sh
-npm install
-python3 build.py        # writes dist/Folio.html, folio-scan-helper.py, version.json, Folio.zip and the updaters
+python3 build.py --offline
 ```
 
-The app is written as plain JavaScript modules in `src/js/` (joined in file-name order), with styles in `src/css/app.css` and the page shell in `src/index.html`. `build.py` inlines everything, including the libraries and fonts, into a single file, stamps it with the version in `VERSION`, and packs `dist/Folio.zip` with the updaters from `updater/`. Release steps are in [tools/release.md](tools/release.md); changes are listed in [CHANGELOG.md](CHANGELOG.md).
+The offline build verifies and reuses six dependency scripts in the shipped `dist/Folio.html`. For a build using the lockfile, run `npm ci` and then `python3 build.py`. Both paths check the JavaScript, bundle the assets and create the Mac folder in `dist/Folio.zip`. The generated `dist/version.json` is for release preparation. See [release steps](tools/release.md) before announcing a new version.
 
-### Tests
-
-The tests drive the built page in Chromium with Playwright, and compare Office conversions with LibreOffice's.
+The tests use Chromium through Playwright. The PDF and conversion suites also use Poppler, qpdf, LibreOffice, Fontconfig and the DejaVu, Liberation and Carlito fonts. Create a Python virtual environment and install the Node dependencies before running the full suite.
 
 ```sh
-pip install playwright pypdf pikepdf reportlab numpy python-docx python-pptx openpyxl pillow
-python3 test/make_fixtures.py fx && node test/make_plain_scan.mjs fx
-python3 test/make_office_fixtures.py ofx && python3 test/make_scan_photos.py scanfx
+python3 -m pip install playwright pypdf cryptography pikepdf reportlab numpy python-docx python-pptx openpyxl pillow
+python3 -m playwright install chromium
+python3 test/make_fixtures.py fx
+node test/make_plain_scan.mjs fx
+python3 test/make_xfa_fixture.py fx
+python3 test/make_scan_photos.py scanfx
+python3 test/make_office_fixtures.py ofx
 python3 test/make_textedit_fixtures.py tfx
-python3 test/run_tests.py fx out
-python3 test/test_editor.py fx out
-python3 test/test_textedit.py tfx out     # needs pikepdf and poppler-utils
-python3 test/test_protect.py fx out       # needs pikepdf and qpdf
-python3 test/test_compress.py out
-python3 test/test_xfa.py fx out           # add a folder of real XFA forms as a third argument to test those too
-python3 test/test_scan.py scanfx out
-python3 test/test_update.py out
-python3 test/test_convert.py ofx out      # needs LibreOffice (soffice) and poppler-utils
+python3 test/test_glacier.py fx out/glacier
+python3 test/run_tests.py fx out/core
+python3 test/test_reader.py fx
+python3 test/test_editor.py fx out/editor
+python3 test/test_textedit.py tfx out/text
+python3 test/test_protect.py fx out/protect
+python3 test/test_compress.py out/compress
+python3 test/test_xfa.py fx out/forms
+python3 test/test_scan_helper.py
+python3 test/test_scan.py scanfx out/scan
+python3 test/test_update.py out/updates
+python3 test/test_convert.py ofx out/office
 ```
+
+</details>
 
 ## Credits
 
-Folio bundles these open-source projects: [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT), [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [fflate](https://github.com/101arrowz/fflate) (MIT), [SortableJS](https://github.com/SortableJS/Sortable) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), and the Carlito and Caladea fonts (SIL Open Font License). Shape outlines come from the ECMA-376 preset shape definitions, as distributed with [Apache POI](https://github.com/apache/poi) (Apache 2.0).
+Created by [Vraj Patel](https://github.com/bl4ck0uc4st). The Glacier design is shared with [Folio for Windows](https://github.com/bl4ck0uc4st/Folio-Windows). See [credits](CREDITS.txt) and [third-party notices](NOTICES.txt) for bundled libraries and fonts.

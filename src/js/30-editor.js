@@ -2,7 +2,7 @@
    Objects live in "view space": points, origin at the top left of each page as it is shown. */
 const ED_INK = ['#1D2126', '#C2342F', '#2443A6', '#1F7A52', '#D97706', '#7A3FB0', '#FFFFFF'];
 const ED_HL = ['#FFE14D', '#8BF0A6', '#8ED8FF', '#FFA3D1'];
-const ED_FONTS = [['helvetica', 'Sans'], ['times', 'Serif'], ['courier', 'Mono']];
+const ED_FONTS = [['helvetica', 'Sans'], ['times', 'Serif'], ['courier', 'Mono'], ['carlito', 'Carlito', 'Calibri compatible'], ['caladea', 'Caladea', 'Cambria compatible']];
 const ED_WIDTHS = [[1.5, 'Thin'], [3, 'Medium'], [6, 'Thick']];
 const LINE_H = 1.2;
 const baselineCache = new Map();
@@ -111,7 +111,7 @@ function sampleColors(canvas, scale, box) {
 }
 
 function emptyEditorState() {
-  return { srcId: null, pages: [], objs: [], history: [], future: [], sel: null, mode: 'select', zoom: null, dirty: false, loading: false };
+  return { srcId: null, pages: [], objs: [], history: [], future: [], sel: null, mode: 'select', grouping: 'style', zoom: null, dirty: false, loading: false };
 }
 const edImages = new Map(); // id -> { bytes, type, w, h, url }
 async function imageEntryFromBlob(blob, { maxSide = 2400, keepAlpha } = {}) {
@@ -211,7 +211,7 @@ class PageEditor {
     const content = $('#content');
     const avail = Math.max(280, (content ? content.clientWidth : 900) - 72);
     const maxW = Math.max(...this.st.pages.map((p) => p.w), 1);
-    return clamp(Math.min(avail, 860) / maxW, 0.3, 2.4);
+    return Math.min(Math.min(avail, 860) / maxW, 2.4);
   }
   view() {
     const st = this.st;
@@ -374,8 +374,8 @@ class PageEditor {
       const shown = this.pageEls[o.page] && this.pageEls[o.page]._shown;
       const done = shown && shown.get(o.n) === o.text && !this.teFail.has(`${o.page}:${o.n}`);
       el = h('div', { class: 'ed-obj ed-te' + (done ? '' : ' pending') + (!done && shown && shown.get(o.n) === '' ? ' clean' : ''), 'data-obj': o.id, title: 'Click to change this text' }, done ? '' : o.text || ' ');
-      Object.assign(el.style, this.teStyle(o, k));
-      if (done) Object.assign(el.style, { width: `${Math.max(this.teWidth(o, o.text), o.text ? 4 : o.w) * k}px`, height: `${o.size * LINE_H * k}px` });
+      Object.assign(el.style, this.teStyle(o, k, o.text, done));
+      if (done) Object.assign(el.style, { width: `${Math.max(this.teWidth(o, o.text), o.text ? 4 : o.w) * k / o.css.hs}px`, height: `${o.size * LINE_H * k}px` });
     } else if (o.type === 'text') {
       el = h('div', { class: 'ed-obj ed-text', 'data-obj': o.id }, o.text || ' ');
       Object.assign(el.style, { left: px(o.x), top: px(o.y), font: edFont(o, k), color: o.color });
@@ -470,7 +470,15 @@ class PageEditor {
     if (!this.segCache.has(i)) {
       this.segCache.set(i, ptSegs(this.src, i).then((segs) => segs || pageText(this.src, i).then((t) => textSegments(t.items))).catch(() => []));
     }
-    return this.segCache.get(i);
+    const lines = await this.segCache.get(i);
+    const used = new Set(this.st.objs.filter(o => o.page === i && o.seg).map(o => o.seg));
+    // An already edited line keeps its original grouping. This lets the
+    // user switch for another line without creating overlapping edits.
+    return lines.flatMap(line => {
+      if (!line.parts || used.has(`${i}:${line.n}`)) return [line];
+      const byStyle = this.st.grouping === 'style' || line.parts.some(part => used.has(`${i}:${part.n}`));
+      return byStyle ? line.parts : [line];
+    });
   }
   drawHits(i) {
     const el = this.pageEls[i];
@@ -479,7 +487,8 @@ class PageEditor {
     this.segments(i).then((segs) => {
       if (this.st.mode !== 'edittext') return;
       const done = new Set(this.st.objs.filter((o) => o.seg).map((o) => o.seg));
-      el._hit.replaceChildren(...segs.map((s, n) => {
+      el._hit.replaceChildren(...segs.map((s, index) => {
+        const n = s.n ?? index;
         if (done.has(`${i}:${n}`) || (s.why && Math.abs(s.angle || 0) > 0.05)) return null;
         const box = h('div', { class: 'ed-hitbox', 'data-seg': n, title: 'Click to edit this text' });
         Object.assign(box.style, { left: `${(s.x - 1) * k}px`, top: `${(s.y - s.asc - 1) * k}px`, width: `${(s.w + 2) * k}px`, height: `${(s.asc + s.desc + 2) * k}px` });
@@ -497,7 +506,7 @@ class PageEditor {
       const before = this.snap();
       const o = {
         id: uid('o'), page: i, type: 'textedit', seg: key, n: seg.n, text: seg.text, orig: seg.text, x: seg.x, y: seg.y, w: seg.w,
-        size: seg.size, asc: seg.asc, desc: seg.desc, angle: seg.angle, css: seg.css, font: seg.font,
+        size: seg.size, asc: seg.asc, desc: seg.desc, angle: seg.angle, css: seg.css, font: seg.font, maxWidth: seg.maxWidth,
       };
       this.st.objs.push(o);
       this._pendingBefore = before;
@@ -515,7 +524,7 @@ class PageEditor {
     const box = { x: seg.x - 1, y: top - 1, w: seg.w + 2, h: seg.asc + seg.desc + 2 };
     const { bg, ink } = sampleColors(sample.canvas, sample.scale, box);
     const font = seg.font.mono ? 'courier' : seg.font.serif ? 'times' : 'helvetica';
-    const size = Math.round(seg.size * 2) / 2;
+    const size = seg.size;
     const before = this.snap();
     const cover = { id: uid('o'), page: i, type: 'rect', kind: 'cover', seg: key, x: box.x, y: box.y, w: box.w, h: box.h, fill: '#' + rgbToHex(bg) };
     if (seg.pt) cover.rm = seg.n; // also take the old (often invisible) words out of the file when saving
@@ -725,7 +734,8 @@ class PageEditor {
     Object.assign(ta.style, te ? this.teStyle(o, k) : { left: `${o.x * k}px`, top: `${o.y * k}px`, font: edFont(o, k), color: o.color });
     const fit = () => {
       const lines = ta.value.split('\n');
-      const w = Math.max(...lines.map((l) => (te ? this.teWidth(o, l || ' ') : textWidth(winNormalize(l || ' '), { family: o.font, bold: o.bold, italic: o.italic, size: o.size }))), o.size * 2);
+      const w = Math.max(...lines.map((l) => (te ? this.teWidth(o, l || ' ') / o.css.hs : textWidth(winNormalize(l || ' '), { family: o.font, bold: o.bold, italic: o.italic, size: o.size }))), o.size * 2);
+      if (te && o.maxWidth) ta.style.transform = this.teStyle(o, k, ta.value).transform;
       ta.style.width = `${(w + o.size * 1.2) * k}px`;
       ta.style.height = `${lines.length * o.size * LINE_H * k + 2}px`;
     };
@@ -767,18 +777,23 @@ class PageEditor {
   }
 
   /* ----- Edited lines (text engine) ----- */
-  teStyle(o, k) {
+  teStyle(o, k, text = o.text, done = false) {
     const c = o.css, base = baselineRatio(c.family, c.bold, c.italic);
-    const tf = `${o.angle ? `rotate(${o.angle}rad) ` : ''}${Math.abs(c.hs - 1) > 0.01 ? `scaleX(${c.hs})` : ''}`.trim();
+    let hs = c.hs;
+    if (o.maxWidth && text && !text.includes('\n')) hs *= Math.min(1, o.maxWidth / Math.max(1, this.teWidth(o, text)));
+    const tf = [o.angle && `rotate(${o.angle}rad)`, c.skew && `skewX(${c.skew}rad)`, hs !== 1 && `scaleX(${hs})`].filter(Boolean).join(' ');
     return {
       left: `${o.x * k}px`, top: `${(o.y - base * o.size) * k}px`, font: `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}${o.size * k}px/${LINE_H} ${c.family}`,
       color: c.color, letterSpacing: `${c.ls * k}px`, wordSpacing: `${c.ws * k}px`, transformOrigin: `0 ${base * o.size * k}px`, transform: tf || 'none',
+      opacity: done ? 1 : c.alpha, mixBlendMode: done ? 'normal' : c.blend || 'normal',
+      webkitTextStroke: !done && c.stroke ? `${c.strokeWidth * k}px ${c.stroke}` : '',
+      webkitTextFillColor: c.strokeOnly ? 'transparent' : '',
     };
   }
   teWidth(o, text) {
     const c = o.css;
     measureCtx.font = `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}100px ${c.family}`;
-    return ((measureCtx.measureText(text || '').width / 100) * o.size + c.ls * (text || '').length) * c.hs;
+    return ((measureCtx.measureText(text || '').width / 100) * o.size + c.ls * (text || '').length + c.ws * ((text || '').split(' ').length - 1)) * c.hs;
   }
   restoreText(o) {
     const ed = this.editing;
@@ -858,6 +873,7 @@ class PageEditor {
     if (typing) return false;
     const k = e.key;
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return true; }
+    if (mod && k.toLowerCase() === 'y') { e.preventDefault(); this.redo(); return true; }
     const o = this.selObj;
     if ((k === 'Delete' || k === 'Backspace') && o) { e.preventDefault(); this.remove(o); return true; }
     if (k === 'Escape') {
@@ -930,12 +946,21 @@ class PageEditor {
     };
     const swatches = (list, cur, key) => h('div', { class: 'swatches' }, list.map((c) => h('button', { type: 'button', class: 'swatch' + (String(cur).toUpperCase() === c.toUpperCase() ? ' on' : ''), style: { background: c }, title: c, 'aria-label': `Color ${c}`, onclick: () => setP(key, c) })));
     if (o && o.type === 'textedit') {
-      return [h('span', { class: 'hint' }, "Uses the document's own font, size and color."), button('Restore original', 'restore', () => this.restoreText(o), 'btn small')];
+      const face = (o.font.name || 'Original font').replace(/^[A-Z]{6}\+/, '');
+      return [h('span', { class: 'hint ed-original-style', title: face }, `${face} · ${Number(o.size.toFixed(2))} pt`),
+        button('Restore original', 'restore', () => this.restoreText(o), 'btn small')];
+    }
+    if (kind === 'edittext') {
+      return [field('Select', seg([['style', 'By style'], ['line', 'Whole line']], st.grouping, value => {
+        st.grouping = value;
+        this.drawAll();
+        this.renderToolbar();
+      }, 'Text grouping'))];
     }
     const textish = ['text', 'name', 'date'].includes(kind) || (o && o.type === 'text');
     if (textish) {
       const cur = o && o.type === 'text' ? o : p;
-      const size = numberInput(cur.size, { min: 4, max: 200, width: '62px', label: 'Font size', onChange: (v) => setP('size', v) });
+      const size = numberInput(cur.size, { min: 4, max: 200, step: 0.1, width: '72px', label: 'Font size', onChange: (v) => setP('size', v) });
       out.push(seg(ED_FONTS, cur.font, (v) => setP('font', v), 'Font'), field('Size', size),
         h('button', { type: 'button', class: 'btn small fmt-b' + (cur.bold ? ' on' : ''), title: 'Bold', onclick: () => setP('bold', !cur.bold) }, 'B'),
         h('button', { type: 'button', class: 'btn small fmt-i' + (cur.italic ? ' on' : ''), title: 'Italic', onclick: () => setP('italic', !cur.italic) }, 'I'),
@@ -967,7 +992,7 @@ class PageEditor {
     if (this.undoBtn) { this.undoBtn.disabled = !st.history.length; this.redoBtn.disabled = !st.future.length; }
     const hints = {
       select: st.sel ? 'Drag to move. Handles resize. Delete removes it. ⌘D duplicates.' : 'Click something you added to select it, or pick a tool above.',
-      edittext: 'Click any line of text to change it.',
+      edittext: st.grouping === 'line' ? 'Click a line to change its text.' : 'Click a word or phrase to edit it in its own style.',
       text: 'Click where the text should go, then type.',
       draw: 'Drag to draw. Hold Shift for straight shapes.',
       highlight: 'Drag over text to highlight it.',
