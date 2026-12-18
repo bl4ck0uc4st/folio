@@ -778,10 +778,21 @@ function ptSegments(pg) {
 function ptEngine(src) {
   if (!src._pt) {
     src._pt = (async () => {
-      if (src.kind !== 'pdf' || src.encrypted || src.libFailed) return null;
+      if (src.kind !== 'pdf') return null;
+      if (src.encrypted) await getPdfjs(src); // works out how to decrypt a locked PDF (src.crypt)
+      if (src.libFailed || (src.encrypted && !src.crypt)) return null;
       const lib = await getLib(src);
       if (!lib || lib.isEncrypted) return null;
-      return { src, lib, ctx: lib.context, pages: lib.getPages(), fonts: new Map(), forms: new Map(), cache: new Map(), counted: new Set(), scanned: false };
+      let base = src.bytes, top = lib.context.largestObjectNumber;
+      if (src.encrypted) {
+        // A locked PDF: edits are appended to a decrypted copy (an update can't mix plain and encrypted objects),
+        // so the edited file comes out unlocked, like every other tool's output.
+        const plain = await loadFresh(src);
+        if (!plain || plain.isEncrypted) return null;
+        base = await plain.save({ useObjectStreams: false, updateFieldAppearances: false, addDefaultPage: false });
+        top = Math.max(top, plain.context.largestObjectNumber);
+      }
+      return { src, lib, base, top, ctx: lib.context, pages: lib.getPages(), fonts: new Map(), forms: new Map(), cache: new Map(), counted: new Set(), scanned: false };
     })().catch((e) => { console.warn(e); return null; });
   }
   return src._pt;
@@ -1191,7 +1202,7 @@ function ptStartXref(b) {
 }
 /* The original file plus an incremental update holding the changed and new objects. */
 function ptAppend(eng, sctx) {
-  const orig = eng.src.bytes, parts = [orig];
+  const orig = eng.base, parts = [orig];
   let pos = orig.length;
   const add = (u8) => { parts.push(u8); pos += u8.length; };
   add(ptLatin1('\n'));
@@ -1214,7 +1225,7 @@ function ptAppend(eng, sctx) {
     i = j + 1;
   }
   const ti = eng.ctx.trailerInfo, prev = ptStartXref(orig);
-  t += `trailer\n<< /Size ${Math.max(eng.ctx.largestObjectNumber, sctx.largestObjectNumber) + 1} /Root ${ti.Root}` +
+  t += `trailer\n<< /Size ${Math.max(eng.top, sctx.largestObjectNumber) + 1} /Root ${ti.Root}` +
     `${ti.Info ? ` /Info ${ti.Info}` : ''}${ti.ID ? ` /ID ${ti.ID}` : ''}${prev != null ? ` /Prev ${prev}` : ''} >>\nstartxref\n${start}\n%%EOF\n`;
   add(ptLatin1(t));
   return ptConcat(parts);
@@ -1225,7 +1236,7 @@ async function ptBuild(src, edits) {
   const eng = await ptEngine(src);
   if (!eng) return null;
   const sctx = PDFLib.PDFContext.create();
-  sctx.largestObjectNumber = eng.ctx.largestObjectNumber;
+  sctx.largestObjectNumber = eng.top;
   const bx = { eng, sctx, pf: new PdfFonts({ context: sctx }) };
   const failed = [], byPage = new Map();
   for (const ed of edits) { if (!byPage.has(ed.page)) byPage.set(ed.page, []); byPage.get(ed.page).push(ed); }

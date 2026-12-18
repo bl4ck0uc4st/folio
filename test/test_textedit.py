@@ -263,6 +263,51 @@ with sync_playwright() as p:
 
     errs = [l for l in logs if l[0] in ("error", "pageerror")]
     check("no console errors", not errs, errs[:5])
+
+    # ---------- Locked PDFs are edited in place too; the saved copy comes out unlocked ----------
+    try:
+        import pikepdf
+    except ImportError:
+        pikepdf = None
+    if pikepdf:
+        page = ctx.new_page()  # the helpers above use whatever `page` is now
+        page.on("console", lambda m: logs.append((m.type, m.text)))
+        page.on("pageerror", lambda e: logs.append(("pageerror", str(e))))
+        mark = len(logs)
+        page.goto(APP + "#/edit")
+        page.wait_for_selector(".dropzone")
+        state["file"] = None
+        for tag, enc, pw in (("locked (restrictions only)", pikepdf.Encryption(owner="own3r", user="", R=4, aes=True), None),
+                             ("locked (open password)", pikepdf.Encryption(owner="own3r", user="op3n", R=6), "op3n")):
+            lp = OUT / ("locked-" + ("pw" if pw else "restrict") + "-src.pdf")
+            with pikepdf.open(FX / "std.pdf") as d:
+                d.save(lp, encryption=enc)
+            edited.clear()
+            if state["file"]:
+                page.click("text=Choose another PDF")
+            page.set_input_files("#file-input", [str(lp)])
+            if pw:
+                page.wait_for_selector("#pw-modal")
+                page.fill("#pw-input", pw)
+                page.click("#pw-modal button.primary")
+            page.wait_for_selector(".ed-page.loaded", timeout=30000)
+            page.click('.tbtn[data-mode="edittext"]')
+            page.wait_for_selector(".ed-page .ed-hitbox", timeout=20000)
+            state["file"] = lp.name
+            check(f"{tag}: lines come from the text engine", any(s["pt"] for s in segments(0)))
+            edit(0, "Quarterly report 2024", "Quarterly report 2031")
+            objs = page.evaluate("() => PDFToolkit.TOOL.edit.state.objs.map(o => o.type + ':' + (o.kind || ''))")
+            check(f"{tag}: edited in place (no cover box)", objs == ["textedit:"], objs)
+            out = save("locked-" + ("pw" if pw else "restrict"))
+            q = subprocess.run(["qpdf", "--check", str(out)], capture_output=True, text=True)
+            check(f"{tag}: qpdf --check", q.returncode == 0, q.stdout[-300:])
+            t = text_of(out, 1)
+            check(f"{tag}: new text in, old text gone", "Quarterly report 2031" in t and "Quarterly report 2024" not in t, t[:200])
+            with pikepdf.open(out) as d:
+                check(f"{tag}: saved copy opens without a password", not d.is_encrypted)
+            check(f"{tag}: no new fonts", set(fonts(out)) <= set(fonts(FX / "std.pdf")), (fonts(out), fonts(FX / "std.pdf")))
+        errs = [l for l in logs[mark:] if l[0] in ("error", "pageerror")]
+        check("locked PDFs: no console errors", not errs, errs[:5])
     browser.close()
 
 failed = [r for r in results if not r[1]]
