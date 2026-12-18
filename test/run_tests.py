@@ -441,9 +441,12 @@ with sync_playwright() as p:
         return out;
     }""")
     refusals = " ".join(t for _, t in logs[mark:])
+    # Chromium words CSP refusals as "Refused to connect to 'URL'" (older) or "Connecting to 'URL' violates" (newer).
+    def csp_refused(url):
+        return any(url in t and ("Refused" in t or "violates" in t) for _, t in logs[mark:])
     check("network lock: fetch blocked", blocked["fetch"] == "blocked" and "example.com/steal" in refusals, blocked)
-    check("network lock: beacon refused by CSP", "Refused to connect to 'https://example.com/beacon'" in refusals, refusals[:300])
-    check("network lock: remote image refused by CSP", blocked["img"] == "blocked" and "Refused to load the image" in refusals, blocked)
+    check("network lock: beacon refused by CSP", csp_refused("https://example.com/beacon"), refusals[:300])
+    check("network lock: remote image refused by CSP", blocked["img"] == "blocked" and csp_refused("https://example.com/pixel.png"), blocked)
     browser.close()
 
 failed = [r for r in results if not r[1]]
