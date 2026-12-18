@@ -69,6 +69,32 @@ function tidyXfa(layer) {
   for (const el of layer.querySelectorAll('[xfaname*="javascript" i]')) if (!el.querySelector('input, select, textarea, button')) el.classList.add('xf-script-note');
 }
 
+/* Runs for every PDF added anywhere. A dynamic Adobe form's pages only say "Please wait…" outside this tool, so
+   point the person here. The cheap metadata check (an XFA form without regular form fields) clears almost every PDF;
+   only those few get opened with XFA on, to be sure pdf.js can lay them out. */
+async function noteAdobeForm(src) {
+  if (S.tool === FORM_TOOL) return;
+  try {
+    const { info } = await (await getPdfjs(src)).getMetadata();
+    if (!info || !info.IsXFAPresent || info.IsAcroFormPresent) return;
+    const pd = await openFormDoc(src, false);
+    src.adobeForm = pd.isPureXfa;
+    pd.destroy();
+  } catch { return; }
+  if (!src.adobeForm || S.tool === FORM_TOOL || !sources.has(src.id)) return;
+  const name = TOOL[FORM_TOOL].name;
+  toast(`“${src.name}” is an Adobe form. Open it in ${name} to see and fill it.`, 'info', 15000, { label: `Open ${name}`, run: () => openInFormTool(src) });
+}
+function openInFormTool(src) {
+  const tool = TOOL[FORM_TOOL];
+  for (const t of $$('#toasts .toast')) if (t.textContent.includes(src.name)) t.remove();
+  if (tool.state.srcId !== src.id) {
+    if (sources.has(src.id) && src.bytes) tool.attach(src);
+    else { go(FORM_TOOL); addFiles([src.file]); return; }
+  }
+  go(FORM_TOOL);
+}
+
 class FormFiller {
   constructor(tool) {
     this.tool = tool;

@@ -63,6 +63,7 @@ async function createSource(file, kind) {
   } else {
     src.bytes = new Uint8Array(await file.arrayBuffer());
   }
+  if (kind === 'pdf') noteAdobeForm(src); // runs in the background; points Adobe-only forms to Fill Adobe form
   sources.set(src.id, src);
   return src;
 }

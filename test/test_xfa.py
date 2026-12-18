@@ -144,6 +144,19 @@ with sync_playwright() as p:
     check("zoom: form layer fills the page", abs(sizes[0] - sizes[1]) < 2, str(sizes))
     page.click("text=Fit")
 
+    # ---- Other tools point Adobe forms here ----
+    page.goto(APP + "#/merge")
+    page.wait_for_selector("#file-input", state="attached")
+    page.set_input_files("#file-input", [str(printed), str(SAMPLE)])
+    hint_toast = page.locator(".toast", has_text="is an Adobe form")
+    hint_toast.wait_for(timeout=30000)
+    check("merge: hint names the Adobe form only", "xfa_sample.pdf" in hint_toast.inner_text() and page.locator(".toast", has_text="sample_printed").count() == 0, hint_toast.inner_text())
+    hint_toast.locator(".t-act").click()
+    page.wait_for_selector(".xf-page .xfaLayer", timeout=60000)
+    tool_now = page.evaluate("() => { const t = window.PDFToolkit.TOOL.xfa; return [window.PDFToolkit.S.tool, window.PDFToolkit.sources.get(t.state.srcId).name]; }")
+    check("merge: hint button opens the form in Fill Adobe form", tool_now == ["xfa", "xfa_sample.pdf"], str(tool_now))
+    check("merge: the file stays in Merge too", page.evaluate("() => window.PDFToolkit.TOOL.merge.state.items.length") == 2)
+
     # ---- A real IRCC form: IMM 5257 (visitor visa), owner-password protected, fonts embedded ----
     imm = FORMS / "imm5257e.pdf"
     if imm.exists():
