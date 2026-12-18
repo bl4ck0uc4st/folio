@@ -357,6 +357,7 @@ with sync_playwright() as p:
     gh.info = manifest(NEW, NEW_HTML)
     gh.files[f"v{NEW}/dist/Folio.html"] = NEW_HTML
     ctx, page, logs = context(gh, picker=False, dark=True)
+    ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' });")  # Safari on a Mac
     open_app(page, site("site-safari"))
     check("no File System Access in this browser", page.evaluate("() => typeof window.showSaveFilePicker") == "undefined")
     page.wait_for_selector("#update-banner.in", timeout=15000)
@@ -364,6 +365,7 @@ with sync_playwright() as p:
     page.wait_for_selector('#update-dialog [data-view="available"]')
     text = page.inner_text("#update-dialog")
     check("Safari: explains the Update Folio file", "Update Folio" in text and "replaces this copy and opens it" in text and "site-safari" in text, text)
+    check("Safari on a Mac: explains the one-time Open Anyway step", "Privacy & Security" in text and "Open Anyway" in text, text)
     page.wait_for_timeout(300)
     page.screenshot(path=str(SHOTS / "update-dialog-dark.png"))
     with page.expect_download(timeout=20000) as dl:

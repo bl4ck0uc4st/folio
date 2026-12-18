@@ -26,13 +26,17 @@ published file, keeps your old copy in "Older versions" and opens the new one.
 
 The first time on a Mac
 -----------------------
-macOS may say it can't check "Update Folio" for malicious software, because it's a
-small script rather than an App Store app. To allow it once:
+macOS may say "Update Folio" was not opened because Apple could not verify it.
+That's because it's a small script that isn't signed with a paid Apple developer
+account, not because something is wrong with it. To allow it once:
 
-- Right-click (or Control-click) Update Folio, choose Open, then click Open.
-- If there's no Open button (macOS 15 and later): open System Settings >
-  Privacy & Security, scroll down and click "Open Anyway" next to the message about
-  Update Folio.
+1. Click Done.
+2. Open System Settings > Privacy & Security, scroll down to the message about
+   "Update Folio" and click Open Anyway.
+3. Confirm with your password or Touch ID, then click Open.
+
+You only need to do this once. On macOS 14 and earlier you can instead right-click
+(or Control-click) Update Folio, choose Open, then click Open.
 
 If macOS asks whether Terminal may use files in this folder, click Allow.
 

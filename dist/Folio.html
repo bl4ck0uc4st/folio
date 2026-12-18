@@ -6590,6 +6590,14 @@ function whatsNew(m) {
 }
 const progressBar = (fill, moving) => h('div', { class: `progress upd-progress${moving ? ' moving' : ''}` }, fill || h('i'));
 
+// Downloaded scripts aren't signed by Apple or Microsoft, so the first run needs a one-time OK.
+function firstRunHint() {
+  const p = navigator.platform || navigator.userAgent || '';
+  if (/Mac/.test(p)) return 'The first time, your Mac may say it can\u2019t open it. Click Done, then open System Settings \u203a Privacy & Security, scroll down and click Open Anyway. You only need to do this once.';
+  if (/Win/.test(p)) return 'The first time, Windows may say it protected your PC. Click More info, then Run anyway. You only need to do this once.';
+  return '';
+}
+
 function viewAvailable(m) {
   const v = shortVersion(m.version);
   const here = herePlace();
@@ -6601,6 +6609,7 @@ function viewAvailable(m) {
       h('p', { class: 'upd-sub' }, 'Rather do it yourself? ', h('button', { type: 'button', class: 'linkish', id: 'upd-download', onclick: () => saveCopy(m) }, 'Download the new file'), '.'))
     : h('div', { class: 'upd-how' },
       para('Open the ', h('strong', null, 'Update Folio'), ' file in your Folio folder', where, '. It downloads the new version, replaces this copy and opens it.'),
+      firstRunHint() && h('p', { class: 'upd-sub' }, firstRunHint()),
       h('p', { class: 'upd-sub' }, 'Or download the new Folio.html below and use it in place of this one. No Update Folio file? ',
         h('a', { href: UPDATE_RELEASES, target: '_blank', rel: 'noopener noreferrer' }, 'Get the whole Folio folder'), '.'));
   return {

@@ -37,7 +37,7 @@ When you're online, Folio checks at most once a day whether there's a newer vers
 - **Chrome or Edge:** click **Update** in the note. Folio downloads the new version, checks its fingerprint (SHA-256), and replaces your Folio file. The first time, it asks you to choose your current Folio.html; after that it's one click.
 - **Safari, Firefox or any browser:** double-click **Update Folio** in your Folio folder (`Update Folio.command` on a Mac, `Update Folio.bat` on Windows). It downloads the new version, checks it, keeps your old copy in "Older versions" and opens the new one. Or let Folio download the new Folio.html and swap it in yourself.
 
-The first time you open the updater on a Mac, macOS may say it can't check it for malicious software. Right-click it and choose **Open**, or on macOS 15 and later open **System Settings › Privacy & Security** and click **Open Anyway**. On Windows, if SmartScreen appears, click **More info › Run anyway**.
+The first time you open the updater on a Mac, macOS may say Apple could not verify it, because it's a script that isn't signed with a paid Apple developer account. Click **Done**, then open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** (on macOS 14 and earlier you can right-click it and choose **Open** instead). You only need to do this once. On Windows, if SmartScreen appears, click **More info › Run anyway**.
 
 ## Tools
 
