@@ -259,7 +259,7 @@ class FormFiller {
     const open = (id) => button(`Open in ${TOOL[id].name}`, null, () => { TOOL[id].attach(src); go(id); });
     const [icon, title, text, tools] = {
       failed: ['alert', `Folio can't lay out “${src.name}”.`, "Parts of this form are too advanced for Folio. Open it in Adobe Acrobat Reader (it's free) to fill it in.", []],
-      acroform: ['info', `“${src.name}” is a regular fillable PDF.`, "It isn't an Adobe-only form, so Preview, Chrome and most PDF apps can fill it in. You can also type on it with Edit PDF.", ['edit']],
+      acroform: ['info', `“${src.name}” is a regular fillable PDF.`, "It isn't an Adobe-only form, so most PDF apps can fill it in. If the form asks for Adobe Reader (IRCC forms do), use that. You can also type on it with Edit PDF.", ['edit']],
       none: ['info', `“${src.name}” has no boxes to fill in.`, 'To type on it anyway, use Edit PDF. To sign it, use Sign PDF.', ['edit', 'sign']],
     }[this.st.phase];
     return h('div', { class: 'note-card xf-note xf-plain' }, ico(icon), h('div', null,
@@ -292,7 +292,7 @@ class FormFiller {
       className: 'xf-print-tip',
       body: h('div', null,
         h('p', null, "Your browser's print window opens next."),
-        h('p', null, 'For a regular PDF that opens anywhere (Preview, Chrome, phones), choose ', h('strong', null, 'Save as PDF'), ' as the printer. In Safari, it’s in the PDF menu at the bottom.'),
+        h('p', null, 'For a regular PDF that opens anywhere (Preview, Chrome, phones), choose ', h('strong', null, 'Save as PDF'), " as the printer. In Safari, it's in the PDF menu at the bottom."),
         h('p', null, "That copy can't be filled in any more, so keep the filled form too."),
         check("Don't show this again", false, (v) => { skip = v; })),
       actions: [
