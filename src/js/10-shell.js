@@ -201,7 +201,7 @@ function dropZone(tool, extra) {
 function lockBadge(src) {
   if (!willFlatten(src)) return null;
   const title = src.encrypted
-    ? "This PDF is locked against editing, so its pages will be saved as images and the text won't be selectable. To keep the text, open it in Preview and use File › Print › Save as PDF first."
+    ? "Folio can't remove this PDF's protection, so its pages will be saved as images and the text won't be selectable. To keep the text, open it in Preview and use File › Print › Save as PDF first."
     : 'This PDF has structural problems, so its pages will be saved as images.';
   return h('span', { class: 'badge', title }, ico(src.encrypted ? 'lock' : 'alert', 'b-ico'), src.encrypted ? 'Locked' : 'Damaged');
 }

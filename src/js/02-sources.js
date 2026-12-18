@@ -87,20 +87,34 @@ function getPdfjs(src) {
       const wrong = reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
       askPassword(src.name, wrong).then((pw) => {
         if (pw == null) { src.pwCancelled = true; task.destroy(); }
-        else { src.encrypted = true; update(pw); }
+        else { src.encrypted = true; src.password = pw; update(pw); }
       });
     };
-    src._pdfjs = task.promise;
+    src._pdfjs = task.promise.then((pd) => { if (src.encrypted) checkCrypt(src); return pd; });
     src._pdfjs.catch(() => { src._pdfjs = null; });
   }
   return src._pdfjs;
 }
 
-/* pdf-lib copy of a PDF for page copying. Returns null when the file is locked or damaged,
-   in which case its pages are flattened to images instead. */
+/* Locked PDFs: works out how to decrypt them with the password typed for pdf.js (none for PDFs that
+   only restrict printing or copying), so tools keep their real text instead of flattening pages. */
+function checkCrypt(src) {
+  try {
+    src.crypt = PdfCrypt.open(src.bytes, src.password || '');
+    if (!src.crypt) src.encrypted = false; // "/Encrypt" was only text inside the file
+  } catch (e) {
+    console.warn('Could not unlock', src.name, e);
+    src.crypt = null;
+    src.libFailed = true;
+  }
+}
+const libLoad = (src) => (src.crypt ? PdfCrypt.load(src.bytes, src.crypt) : PDFDocument.load(src.bytes, { updateMetadata: false }));
+
+/* pdf-lib copy of a PDF for page copying (decrypted if it was locked). Returns null when the file is
+   damaged or its protection can't be removed, in which case its pages are flattened to images instead. */
 async function getLib(src) {
   if (src.libFailed) return null;
-  if (!src._lib) src._lib = PDFDocument.load(src.bytes, { updateMetadata: false });
+  if (!src._lib) src._lib = libLoad(src);
   try {
     return await src._lib;
   } catch (e) {
@@ -112,10 +126,10 @@ async function getLib(src) {
 }
 async function loadFresh(src) {
   if (src.libFailed) return null;
-  try { return await PDFDocument.load(src.bytes, { updateMetadata: false }); }
+  try { return await libLoad(src); }
   catch (e) { console.warn(e); src.libFailed = true; return null; }
 }
-const willFlatten = (src) => src.kind === 'pdf' && (src.libFailed || src.encrypted);
+const willFlatten = (src) => src.kind === 'pdf' && !!src.libFailed;
 
 /* ---------- Rendering with pdf.js ---------- */
 const renderQueue = makeQueue(2);
