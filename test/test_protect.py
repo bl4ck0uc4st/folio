@@ -277,6 +277,68 @@ with sync_playwright() as p:
     fields = PdfReader(str(OUT / "unlocked_zip" / "r4_form (unlocked).pdf")).get_fields() or {}
     check("unlock: form keeps its field", fields.get("fullname", {}).get("/V") == "Vraj Test", fields)
 
+    # ---------- Add watermark ----------
+    def page_stream(pdf, i, k):
+        with pikepdf.open(pdf) as d:
+            c = d.pages[i].obj.Contents
+            return (c[k] if isinstance(c, pikepdf.Array) else c).read_bytes()
+
+    page.goto(APP + "#/watermark")
+    page.wait_for_selector(".dropzone")
+    page.set_input_files("#file-input", [str(FX / "a.pdf")])
+    page.wait_for_selector(".wm-tile .wm-paper.loaded text")
+    page.fill("#wm-text", "DRAFT WM")
+    page.fill("#wm-pages", "1, 3")
+    check("watermark: preview only on chosen pages", page.locator(".wm-tile.wm-off").count() == 1 and page.locator(".wm-tile:not(.wm-off) .wm-svg text").count() >= 1
+          and page.inner_text(".wm-tile.wm-off .tile-label") == "2")
+    check("watermark: live preview text", page.locator(".wm-svg text").first.text_content() == "DRAFT WM")
+    shot("watermark")
+    path, name = save()
+    check("watermark: file name", name == "a (watermarked).pdf", name)
+    ok, detail = qpdf_ok(path)
+    # Rotated text comes out letter by letter in poppler, so read the watermark with pypdf (content order).
+    t = [" ".join((pg.extract_text() or "").split()) for pg in PdfReader(path).pages]
+    check("watermark: valid PDF, original text kept", ok and "TOPMARK A1" in text_of(path, page="1"), (detail, t))
+    check("watermark: real text on pages 1 and 3 only", "DRAFT WM" in t[0] and "DRAFT WM" not in t[1] and "DRAFT WM" in t[2], t)
+    import PIL.Image
+    run("pdftoppm", "-r", "40", "-f", "1", "-l", "1", "-png", "-singlefile", path, OUT / "wm1")
+    im = PIL.Image.open(OUT / "wm1.png").convert("RGB")
+    reddish = sum(1 for x in range(im.size[0]) for y in range(im.size[1]) if (lambda c: c[0] > 200 and c[0] - c[1] > 25 and c[0] - c[2] > 25)(im.getpixel((x, y))))
+    check("watermark: drawn see-through red", reddish > 80, reddish)
+
+    # Tiled, behind the content
+    page.click(".seg button:has-text('Tiled')")
+    page.click(".seg button:has-text('Behind')")
+    page.fill("#wm-pages", "")
+    path, _ = save()
+    t = PdfReader(path).pages[0].extract_text() or ""
+    check("watermark: tiled repeats across the page", t.count("DRAFT WM") >= 6, t.count("DRAFT WM"))
+    first = page_stream(path, 0, 0)
+    check("watermark: behind the page content (drawn first)", b"gs" in first and b"Tj" in first, first[:120])
+    page.click(".seg button:has-text('Center')")
+    page.click(".seg button:has-text('On top')")
+
+    # Picture watermark
+    page.click(".seg button:has-text('Picture')")
+    check("watermark: button waits for a picture", page.is_disabled("#primary"))
+    page.set_input_files("#wm-image", str(FX / "shot.png"))
+    page.wait_for_selector(".wm-svg image")
+    path, _ = save()
+    imgs = run("pdfimages", "-list", path).stdout.strip().splitlines()[2:]
+    pages_with = sorted({int(l.split()[0]) for l in imgs})
+    check("watermark: picture on every page", pages_with == [1, 2, 3], imgs[:4])
+    ok, detail = qpdf_ok(path)
+    check("watermark: picture output valid", ok, detail)
+    page.click(".seg button:has-text('Text')")
+
+    # A locked PDF: watermarked copy keeps real text (decrypted, not flattened)
+    page.set_input_files("#file-input", [str(EFX / "r6_user.pdf")])
+    password("user6")
+    page.wait_for_selector(".wm-tile .wm-paper.loaded text")
+    path, name = save()
+    t = PdfReader(path).pages[0].extract_text() or ""
+    check("watermark: locked PDF keeps text, gets watermark", name == "r6_user (watermarked).pdf" and "PROTECTED PAGE 1" in t and "DRAFT WM" in t and not encrypted(path), t)
+
     errors = [l for l in logs if l[0] == "pageerror"]
     check("no page errors", not errors, errors[:3])
     browser.close()
