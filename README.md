@@ -44,7 +44,8 @@ The first time you open the updater on a Mac, macOS may say it can't check it fo
 | Group | Tools |
 | --- | --- |
 | Organize | Merge PDF, Split & delete pages, Organize pages, Rotate PDF (whole file or single pages), Crop PDF |
-| Edit & sign | Edit PDF (text, notes, highlight, draw, shapes, pictures, white-out, redact), Sign PDF, Page numbers |
+| Edit & sign | Edit PDF (text, notes, highlight, draw, shapes, pictures, white-out, redact), Sign PDF, Fill Adobe form, Page numbers, Add watermark |
+| Protect | Lock PDF (add a password), Unlock PDF (remove a password or printing and copying limits) |
 | Optimize | Compress PDF |
 | Convert to PDF | JPG to PDF, Scan to PDF (with your phone), Word to PDF, PowerPoint to PDF, Excel/CSV to PDF |
 | Convert from PDF | PDF to JPG, PDF to Word, PDF to PowerPoint, PDF to Excel |
@@ -62,6 +63,9 @@ The helper only talks to devices on your own network and stops by itself after 3
 
 ## Good to know
 
+- **Edit text** changes the words in place, in the document's own font, size and color, without covering the background. When the document's font doesn't include a letter you type, that word uses the closest built-in font.
+- **Fill Adobe form** opens forms that other apps show as "Please wait…", like IRCC immigration forms. Buttons inside a form (like IRCC's **Validate**) only work in Adobe Reader, so if a form asks you to validate it, do that last step there.
+- **Locked PDFs** open in every tool once you type the password, and keep their real text. What you save from other tools comes out unlocked; use **Lock PDF** to add a password again.
 - Word, PowerPoint and Excel files are laid out by Folio itself, using look-alike fonts. Simple documents come out very close to the original; for a pixel-perfect copy of a complex layout, use the app's own **File › Save As › PDF**.
 - Charts in Office files and old Windows pictures (EMF/WMF) appear as gray boxes.
 - Text in non-Latin scripts in Office files is drawn as pictures, so it can't be searched or copied in the PDF.
@@ -83,11 +87,16 @@ The app is written as plain JavaScript modules in `src/js/` (joined in file-name
 The tests drive the built page in Chromium with Playwright, and compare Office conversions with LibreOffice's.
 
 ```sh
-pip install playwright pypdf python-docx python-pptx openpyxl pillow
+pip install playwright pypdf pikepdf reportlab numpy python-docx python-pptx openpyxl pillow
 python3 test/make_fixtures.py fx && node test/make_plain_scan.mjs fx
 python3 test/make_office_fixtures.py ofx && python3 test/make_scan_photos.py scanfx
+python3 test/make_textedit_fixtures.py tfx
 python3 test/run_tests.py fx out
 python3 test/test_editor.py fx out
+python3 test/test_textedit.py tfx out     # needs pikepdf and poppler-utils
+python3 test/test_protect.py fx out       # needs pikepdf and qpdf
+python3 test/test_compress.py out
+python3 test/test_xfa.py fx out           # add a folder of real XFA forms as a third argument to test those too
 python3 test/test_scan.py scanfx out
 python3 test/test_update.py out
 python3 test/test_convert.py ofx out      # needs LibreOffice (soffice) and poppler-utils
