@@ -1,46 +1,67 @@
 /* ---------- Compress PDF ---------- */
+/* Why a file didn't get smaller, in plain words. */
+function compressWhy(src, r) {
+  const p = r && r.parts;
+  if (src.size < 60 * 1024) return 'Already small';
+  if (!p) return 'Already compact';
+  if (p.images < src.size * 0.25) return p.font > src.size * 0.4 ? 'Mostly fonts, already compact' : 'Mostly text, already compact';
+  if (p.bilevel > p.images * 0.6) return 'Black-and-white scan, already compact';
+  return 'Pictures are already compressed';
+}
+function compressDone(d) {
+  if (d.pictures) return `${plural(d.pictures, 'picture')} made smaller`;
+  if (d.shared) return 'Repeated pictures and fonts now shared';
+  return 'Same quality, tidier file';
+}
 defineTool({
   id: 'compress', group: 'optimize', order: 1, icon: 'compress',
   name: 'Compress PDF', title: 'Compress PDF',
   desc: 'Make PDFs smaller for email and online forms.',
   blurb: 'Shrink big PDFs for email and online forms.',
-  accept: ['pdf'], multi: true, dz: 'Scanned documents usually shrink the most.',
+  accept: ['pdf'], multi: true, dz: 'Scans, photos and exported Word or PowerPoint files usually shrink the most.',
   state: { items: [], level: 'balanced', flatten: false, results: {} },
   loadPrefs(p, pick) { this.state.level = pick(p.level, ['light', 'balanced', 'strong'], 'balanced'); this.state.flatten = p.flatten === true; },
   savePrefs() { return { level: this.state.level, flatten: this.state.flatten }; },
-  attach(src) { this.state.items.push({ key: uid(), srcId: src.id, rot: 0 }); this.state.results = {}; },
+  attach(src) { this.state.items.push({ key: uid(), srcId: src.id, rot: 0 }); },
   live() { return itemsLive(this.state.items); },
   view() {
     const st = this.state;
     if (!st.items.length) return { content: dropZone(this) };
+    let before = 0, after = 0, any = false;
     const rows = h('div', { class: 'rows' }, st.items.map((it) => {
       const src = sources.get(it.srcId);
       const r = st.results[it.key];
+      before += src.size;
+      after += r && r.better ? r.size : src.size;
+      if (r) any = true;
       let result = null;
       if (r) {
         result = r.better
-          ? [h('span', { class: 'size' }, fmtSize(r.size)), h('span', { class: 'saved' }, `−${Math.round((1 - r.size / src.size) * 100)}%`)]
-          : h('span', { class: 'none' }, 'Already small');
+          ? [h('span', { class: 'was' }, fmtSize(src.size)), h('span', { class: 'to', 'aria-hidden': 'true' }, '→'), h('span', { class: 'size' }, fmtSize(r.size)), h('span', { class: 'saved' }, `−${clamp(Math.round((1 - r.size / src.size) * 100), 1, 99)}%`)]
+          : h('span', { class: 'none' }, 'No smaller');
       }
-      return h('div', { class: 'row' },
+      return h('div', { class: 'row', 'data-key': it.key },
         h('div', { class: 'slot' }, sheet(src, 0)),
         h('div', null,
           h('div', { class: 'row-name', title: src.name }, src.name),
-          h('div', { class: 'row-meta' }, describe(src), willFlatten(src) && !st.flatten ? h('span', { class: 'warn' }, ', locked, so pages will be flattened') : null, r && r.note ? h('span', null, `, ${r.note}`) : null)),
+          h('div', { class: 'row-meta' }, describe(src), willFlatten(src) && !st.flatten && !r ? h('span', { class: 'warn' }, ', locked, so pages may be flattened') : null),
+          r ? h('div', { class: `row-note ${r.better ? 'ok' : 'why'}` }, r.better ? r.note : r.why) : null),
         h('div', { class: 'result' }, result),
         h('div', { class: 'row-actions' },
           r && r.better ? button('Save', 'download', () => download(r.bytes, r.name), 'btn small') : null,
           iconBtn('x', 'Remove', () => removeItem(st, it.key))));
     }));
+    const reset = () => { st.results = {}; savePrefs(); render(); };
     const left = [
-      field('Strength', seg([['light', 'Light'], ['balanced', 'Balanced'], ['strong', 'Strong']], st.level, (v) => { st.level = v; st.results = {}; savePrefs(); render(); }, 'Compression strength')),
-      check('Flatten pages', st.flatten, (v) => { st.flatten = v; st.results = {}; savePrefs(); render(); }, st.flatten ? '(smallest file; text can no longer be selected)' : '(smallest file, but text becomes an image)'),
+      field('Strength', seg([['light', 'Light', 'Best quality, smaller savings'], ['balanced', 'Balanced', 'Good for email and online forms'], ['strong', 'Strong', 'Smallest file, softer pictures']], st.level, (v) => { st.level = v; reset(); }, 'Compression strength')),
+      check('Flatten pages', st.flatten, (v) => { st.flatten = v; reset(); }, st.flatten ? '(smallest file; text can no longer be selected)' : '(smallest file, but text becomes an image)'),
     ];
     const label = st.items.length > 1 ? 'Compress PDFs' : 'Compress PDF';
+    const total = any ? `${plural(st.items.length, 'file')}: ${fmtSize(before)} → ${fmtSize(after)}` : `${plural(st.items.length, 'file')}, ${fmtSize(before)}`;
     return {
       actions: [addMoreBtn(), clearBtn(() => { st.items = []; st.results = {}; })],
       content: rows,
-      bar: bar(left, [summary(`${plural(st.items.length, 'file')}, ${fmtSize(st.items.reduce((t, it) => t + sources.get(it.srcId).size, 0))}`), primary(label, () => this.run())]),
+      bar: bar(left, [summary(total), primary(label, () => this.run())]),
     };
   },
   async run() {
@@ -53,23 +74,25 @@ defineTool({
       for (const it of st.items) {
         const src = sources.get(it.srcId);
         const label = st.items.length > 1 ? `File ${++k} of ${st.items.length}` : 'Compressing';
-        let bytes = null, note = '';
-        if (!st.flatten) {
-          const r = await shrinkImages(src, lvl, b, label);
-          if (r) { bytes = r.bytes; if (!r.replaced) note = 'no photos to shrink'; }
+        let r = null, bytes = null, flat = st.flatten;
+        if (!flat) {
+          r = await Squeeze.compress(src, lvl, b, label);
+          if (r) bytes = r.bytes;
+          else flat = true; // locked or damaged: the pages can only be copied as pictures
         }
-        if (!bytes) {
-          bytes = await flattenPdf(src, lvl, b, label);
-          if (!st.flatten) note = 'flattened because it is locked';
-        }
-        const saved = src.size - bytes.length;
-        const better = saved >= src.size * 0.1 && saved >= 10240; // a few hundred bytes isn't worth a new file
-        const res = { bytes: better ? bytes : null, size: bytes.length, better, note: better ? note : '', name: `${baseName(src.name)} (compressed).pdf` };
+        if (flat) bytes = await Squeeze.flatten(src, lvl, b, label);
+        const size = bytes ? bytes.length : src.size;
+        const saved = src.size - size;
+        const better = !!bytes && saved >= src.size * 0.03 && saved >= 8192; // smaller savings aren't worth a new file
+        let why = '';
+        if (!better) why = r && !r.bytes ? "Couldn't make a safe smaller copy" : flat ? 'Flattening would not make it smaller' : compressWhy(src, r);
+        const note = flat ? (st.flatten ? 'Pages flattened' : 'Locked, so pages were flattened') : better ? compressDone(r.done) : '';
+        const res = { bytes: better ? bytes : null, size, better, note, why, name: `${baseName(src.name)} (compressed).pdf` };
         st.results[it.key] = res;
         if (better) good.push(res);
       }
       if (!good.length) {
-        toast(st.flatten ? 'These files are already about as small as they get.' : 'No savings this time. Try Strong, or turn on Flatten pages.', 'warn', 9000);
+        toast(st.flatten ? 'These files are already about as small as they get.' : st.level === 'strong' ? 'Nothing got smaller. Turn on Flatten pages to go further.' : 'Nothing got smaller. Try Strong, or turn on Flatten pages.', 'warn', 9000);
       } else if (st.items.length === 1) {
         download(good[0].bytes, good[0].name);
       } else {

@@ -1,0 +1,5 @@
+/* ---------- Compress PDF results ---------- */
+.result .was { color: var(--muted); }
+.result .to { margin: 0 7px; color: var(--faint); }
+.row-note { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.row-note.ok { color: var(--ok); }
