@@ -1,0 +1,11 @@
+/* Edit text: lines changed with the document's own fonts */
+.ed-te { white-space: pre; cursor: text; border-radius: 2px; }
+.ed-te:not(.pending) { color: transparent !important; }
+.ed-te.pending { background: rgba(255, 255, 255, .55); }
+.ed-te.pending.clean { background: none; }
+.ed-layer[data-mode="edittext"] .ed-te:not(.pending) { box-shadow: 0 0 0 1px rgba(36, 67, 166, .22); background: rgba(36, 67, 166, .04); }
+.ed-layer[data-mode="edittext"] .ed-te:hover { box-shadow: 0 0 0 1.5px var(--ink); }
+.ed-layer:not([data-mode="edittext"]) .ed-te { pointer-events: none; }
+.ed-layer:not([data-mode="edittext"]) .ed-te:not(.pending) { box-shadow: none; background: none; }
+.ed-textarea.ed-te-input { background: rgba(255, 255, 255, .6); transition: background .15s; }
+.ed-textarea.ed-te-input.clean { background: transparent; }

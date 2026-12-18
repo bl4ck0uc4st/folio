@@ -150,9 +150,10 @@ with sync_playwright() as p:
     page.keyboard.type("Z9")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
-    st = page.evaluate("() => window.PDFToolkit.TOOL.edit.state.objs.filter(o => o.page === 1).map(o => ({type: o.type, kind: o.kind, text: o.text, size: o.size, font: o.font, bold: o.bold, fill: o.fill, color: o.color}))")
-    check("edit text: cover + new text created", len(st) == 2 and any(o.get("text") == "Z9" for o in st), st)
-    tx = [o for o in st if o["type"] == "text"][0]
+    st = page.evaluate("() => window.PDFToolkit.TOOL.edit.state.objs.filter(o => o.page === 1).map(o => ({type: o.type, kind: o.kind, text: o.text, size: o.size, bold: o.type === 'textedit' ? o.font.bold : o.bold}))")
+    # The line is changed in place, in the document's own font (no cover box).
+    check("edit text: line changed in place", len(st) == 1 and st[0]["type"] == "textedit" and st[0]["text"] == "Z9", st)
+    tx = st[0]
     check("edit text: font size and bold matched", abs(tx["size"] - 96) < 1 and tx["bold"], tx)
     page.screenshot(path=str(SHOTS / "edit-1.png"))
     page.emulate_media(color_scheme="dark")

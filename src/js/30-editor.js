@@ -11,7 +11,7 @@ function baselineRatio(family, bold, italic) {
   const key = family + (bold ? 'b' : '') + (italic ? 'i' : '');
   if (baselineCache.has(key)) return baselineCache.get(key);
   const mark = h('span', { style: { display: 'inline-block', width: '1px', height: '0', verticalAlign: 'baseline' } });
-  const probe = h('div', { style: { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', font: `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}100px/${LINE_H} ${CSS_FAMILY[family]}`, whiteSpace: 'pre' } }, 'Hg', mark);
+  const probe = h('div', { style: { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', font: `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}100px/${LINE_H} ${CSS_FAMILY[family] || family}`, whiteSpace: 'pre' } }, 'Hg', mark);
   document.body.append(probe);
   const r = (mark.getBoundingClientRect().top - probe.getBoundingClientRect().top) / 100;
   probe.remove();
@@ -153,6 +153,7 @@ class PageEditor {
     Object.assign(this.st, emptyEditorState(), { srcId: src.id, loading: true, mode: this.opts.defaultMode || 'select' });
     this.samples.clear();
     this.segCache.clear();
+    this.resetPreviews();
     const pd = await getPdfjs(src);
     const pages = [];
     for (let i = 0; i < pd.numPages; i++) {
@@ -165,7 +166,13 @@ class PageEditor {
     this.st.loading = false;
     if (S.tool === this.tool.id) render();
   }
-  clear() { Object.assign(this.st, emptyEditorState()); this.samples.clear(); this.segCache.clear(); }
+  clear() { Object.assign(this.st, emptyEditorState()); this.samples.clear(); this.segCache.clear(); this.resetPreviews(); }
+  resetPreviews() {
+    for (const u of this.pvUrls || []) URL.revokeObjectURL(u);
+    this.pv = new Map();
+    this.pvUrls = new Set();
+    this.teFail = new Set();
+  }
 
   /* ----- History ----- */
   snap() { return JSON.stringify(this.st.objs); }
@@ -285,11 +292,51 @@ class PageEditor {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const need = Math.max(p.w, p.h) * this.scale * dpr;
     const side = Math.min(3200, Math.ceil(need / 300) * 300);
-    if (el._side === side) return;
+    const sig = this.teSig(i);
+    if (el._side === side && el._sig === sig) return;
     el._side = side;
+    el._sig = sig;
     el._bgScale = this.scale;
-    getThumb(this.src, i, side).then((url) => { if (el._side === side) { el._img.src = url; el.classList.add('loaded'); } }).catch(() => {});
+    (sig ? this.previewUrl(i, sig, side) : getThumb(this.src, i, side)).then(async (url) => {
+      if (el._side !== side || el._sig !== sig) return;
+      if (el._img.src && el._img.src !== url) { const im = new Image(); im.src = url; await im.decode().catch(() => {}); if (el._side !== side || el._sig !== sig) return; }
+      el._img.src = url;
+      el.classList.add('loaded');
+      el._shown = new Map(sig ? JSON.parse(sig) : []);
+      this.drawPage(i);
+    }).catch((e) => console.warn(e));
     if (this.st.mode === 'edittext') this.drawHits(i);
+  }
+  /* Text edits on a page as [phrase, text] pairs; the phrase being typed in counts as removed. */
+  teSig(i) {
+    const list = this.st.objs.filter((o) => o.page === i && o.type === 'textedit').map((o) => [o.n, this.editing && this.editing.id === o.id ? '' : o.text]);
+    return list.length ? JSON.stringify(list.sort((a, b) => a[0] - b[0])) : '';
+  }
+  /* The page drawn from the edited PDF itself, so what you see is what gets saved. */
+  previewUrl(i, sig, side) {
+    const key = `${i}|${side}|${sig}`;
+    let p = this.pv.get(key);
+    if (p) return p;
+    const src = this.src, list = JSON.parse(sig);
+    p = ptBuild(src, list.map(([n, text], k) => ({ id: k, page: i, seg: n, text }))).then((r) => {
+      for (const k of (r && r.failed) || []) this.teFail.add(`${i}:${list[k][0]}`);
+      if (!r || !r.changed) return getThumb(src, i, side);
+      return renderQueue(async () => {
+        const tmp = { id: uid('pv'), kind: 'pdf', name: src.name, bytes: r.bytes };
+        try {
+          const { canvas } = await renderPdfPage(tmp, i, { maxSide: side });
+          const blob = await canvasToBlob(canvas, 'image/jpeg', 0.86);
+          freeCanvas(canvas);
+          const url = URL.createObjectURL(blob);
+          this.pvUrls.add(url);
+          return url;
+        } finally { if (tmp._pdfjs) tmp._pdfjs.then((d) => d.destroy()).catch(() => {}); }
+      });
+    });
+    this.pv.set(key, p);
+    p.catch(() => this.pv.delete(key));
+    if (this.pv.size > 40) this.pv.delete(this.pv.keys().next().value);
+    return p;
   }
 
   /* ----- Drawing objects ----- */
@@ -301,6 +348,9 @@ class PageEditor {
   drawPage(i) {
     const layer = this.pageEls[i] && this.pageEls[i]._layer;
     if (!layer) return;
+    const pe = this.pageEls[i];
+    if (pe._side && pe._sig !== this.teSig(i)) this.loadBg(i);
+    if (this.editing && this.editing.te && this.editing.page === i) this.editing.el.classList.toggle('clean', !!pe._shown && pe._shown.get(this.editing.n) === '');
     const k = this.scale;
     const kids = [];
     for (const o of this.st.objs) {
@@ -309,7 +359,7 @@ class PageEditor {
       kids.push(this.objEl(o, k));
     }
     const sel = this.selObj;
-    if (sel && sel.page === i && !(this.editing && this.editing.id === sel.id)) kids.push(this.selEl(sel, k));
+    if (sel && sel.page === i && sel.type !== 'textedit' && !(this.editing && this.editing.id === sel.id)) kids.push(this.selEl(sel, k));
     // Keep a text box that is being typed in where it is, so it doesn't lose focus.
     const keep = this.editing && this.editing.el.parentNode === layer ? this.editing.el : null;
     for (const child of [...layer.children]) if (child !== keep) child.remove();
@@ -320,7 +370,13 @@ class PageEditor {
   objEl(o, k) {
     let el;
     const px = (v) => `${v * k}px`;
-    if (o.type === 'text') {
+    if (o.type === 'textedit') {
+      const shown = this.pageEls[o.page] && this.pageEls[o.page]._shown;
+      const done = shown && shown.get(o.n) === o.text && !this.teFail.has(`${o.page}:${o.n}`);
+      el = h('div', { class: 'ed-obj ed-te' + (done ? '' : ' pending') + (!done && shown && shown.get(o.n) === '' ? ' clean' : ''), 'data-obj': o.id, title: 'Click to change this text' }, done ? '' : o.text || ' ');
+      Object.assign(el.style, this.teStyle(o, k));
+      if (done) Object.assign(el.style, { width: `${Math.max(this.teWidth(o, o.text), o.text ? 4 : o.w) * k}px`, height: `${o.size * LINE_H * k}px` });
+    } else if (o.type === 'text') {
       el = h('div', { class: 'ed-obj ed-text', 'data-obj': o.id }, o.text || ' ');
       Object.assign(el.style, { left: px(o.x), top: px(o.y), font: edFont(o, k), color: o.color });
     } else if (o.type === 'rect' || o.type === 'ellipse') {
@@ -369,6 +425,7 @@ class PageEditor {
     return el;
   }
   bbox(o) {
+    if (o.type === 'textedit') return { x: o.x, y: o.y - o.asc, w: Math.max(o.w, this.teWidth(o, o.text)), h: o.asc + o.desc };
     if (o.type === 'text') {
       const lines = String(o.text || ' ').split('\n');
       const f = { family: o.font || 'helvetica', bold: o.bold, italic: o.italic, size: o.size };
@@ -411,7 +468,7 @@ class PageEditor {
   /* ----- Edit-text hit boxes ----- */
   async segments(i) {
     if (!this.segCache.has(i)) {
-      this.segCache.set(i, pageText(this.src, i).then((t) => textSegments(t.items)).catch(() => []));
+      this.segCache.set(i, ptSegs(this.src, i).then((segs) => segs || pageText(this.src, i).then((t) => textSegments(t.items))).catch(() => []));
     }
     return this.segCache.get(i);
   }
@@ -423,9 +480,10 @@ class PageEditor {
       if (this.st.mode !== 'edittext') return;
       const done = new Set(this.st.objs.filter((o) => o.seg).map((o) => o.seg));
       el._hit.replaceChildren(...segs.map((s, n) => {
-        if (done.has(`${i}:${n}`)) return null;
+        if (done.has(`${i}:${n}`) || (s.why && Math.abs(s.angle || 0) > 0.05)) return null;
         const box = h('div', { class: 'ed-hitbox', 'data-seg': n, title: 'Click to edit this text' });
         Object.assign(box.style, { left: `${(s.x - 1) * k}px`, top: `${(s.y - s.asc - 1) * k}px`, width: `${(s.w + 2) * k}px`, height: `${(s.asc + s.desc + 2) * k}px` });
+        if (s.angle) Object.assign(box.style, { transformOrigin: `${k}px ${(s.asc + 1) * k}px`, transform: `rotate(${s.angle}rad)` });
         box.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.editSegment(i, s, `${i}:${n}`); });
         return box;
       }).filter(Boolean));
@@ -435,6 +493,17 @@ class PageEditor {
   async editSegment(i, seg, key) {
     if (this.editing) this.finishEdit();
     if (this.st.objs.some((o) => o.seg === key)) return;
+    if (seg.pt && !seg.why) {
+      const before = this.snap();
+      const o = {
+        id: uid('o'), page: i, type: 'textedit', seg: key, n: seg.n, text: seg.text, orig: seg.text, x: seg.x, y: seg.y, w: seg.w,
+        size: seg.size, asc: seg.asc, desc: seg.desc, angle: seg.angle, css: seg.css, font: seg.font,
+      };
+      this.st.objs.push(o);
+      this._pendingBefore = before;
+      this.startEdit(o, true);
+      return;
+    }
     let sample = this.samples.get(i);
     if (!sample) {
       const r = await renderPdfPage(this.src, i, { dpi: 144 });
@@ -449,6 +518,7 @@ class PageEditor {
     const size = Math.round(seg.size * 2) / 2;
     const before = this.snap();
     const cover = { id: uid('o'), page: i, type: 'rect', kind: 'cover', seg: key, x: box.x, y: box.y, w: box.w, h: box.h, fill: '#' + rgbToHex(bg) };
+    if (seg.pt) cover.rm = seg.n; // also take the old (often invisible) words out of the file when saving
     const text = {
       id: uid('o'), page: i, type: 'text', text: seg.text, size, font, bold: !!seg.font.bold, italic: !!seg.font.italic,
       color: '#' + rgbToHex(ink), x: seg.x, y: seg.y - baselineRatio(font, seg.font.bold, seg.font.italic) * size, cover: cover.id,
@@ -487,6 +557,10 @@ class PageEditor {
     if (this.editing) {
       if (o && o.id === this.editing.id) return;
       this.finishEdit();
+    }
+    if (o && o.type === 'textedit') {
+      if (st.mode === 'edittext') { e.preventDefault(); this.startEdit(o); return; }
+      o = null;
     }
     e.preventDefault();
     const mode = st.mode;
@@ -645,12 +719,13 @@ class PageEditor {
   startEdit(o, selectAll) {
     if (this.editing) this.finishEdit();
     const k = this.scale;
-    const ta = h('textarea', { class: 'ed-obj ed-textarea', 'data-obj': o.id, spellcheck: 'true', rows: '1' });
+    const te = o.type === 'textedit';
+    const ta = h('textarea', { class: 'ed-obj ed-textarea' + (te ? ' ed-te-input' : ''), 'data-obj': o.id, spellcheck: 'true', rows: '1' });
     ta.value = o.text || '';
-    Object.assign(ta.style, { left: `${o.x * k}px`, top: `${o.y * k}px`, font: edFont(o, k), color: o.color });
+    Object.assign(ta.style, te ? this.teStyle(o, k) : { left: `${o.x * k}px`, top: `${o.y * k}px`, font: edFont(o, k), color: o.color });
     const fit = () => {
       const lines = ta.value.split('\n');
-      const w = Math.max(...lines.map((l) => textWidth(winNormalize(l || ' '), { family: o.font, bold: o.bold, italic: o.italic, size: o.size })), o.size * 2);
+      const w = Math.max(...lines.map((l) => (te ? this.teWidth(o, l || ' ') : textWidth(winNormalize(l || ' '), { family: o.font, bold: o.bold, italic: o.italic, size: o.size }))), o.size * 2);
       ta.style.width = `${(w + o.size * 1.2) * k}px`;
       ta.style.height = `${lines.length * o.size * LINE_H * k + 2}px`;
     };
@@ -660,21 +735,26 @@ class PageEditor {
       e.stopPropagation();
     });
     ta.addEventListener('blur', () => setTimeout(() => { if (this.editing && this.editing.el === ta && document.activeElement !== ta) this.finishEdit(); }, 120));
-    this.editing = { id: o.id, el: ta, before: this._pendingBefore || this.snap() };
+    this.editing = { id: o.id, el: ta, before: this._pendingBefore || this.snap(), te, n: o.n, page: o.page };
     this._pendingBefore = null;
     this.st.sel = o.id;
     this.drawPage(o.page);
     fit();
     ta.focus();
     if (selectAll) ta.select(); else ta.setSelectionRange(ta.value.length, ta.value.length);
-    this.refreshChrome();
+    if (te) this.renderToolbar(); else this.refreshChrome();
   }
   finishEdit() {
     const ed = this.editing;
     if (!ed) return;
     this.editing = null;
     const o = this.st.objs.find((x) => x.id === ed.id);
-    if (o) {
+    if (o && o.type === 'textedit') {
+      // An emptied line is removed from the page; an unchanged one is no change at all.
+      o.text = ed.el.value.replace(/\s+$/g, '');
+      if (o.text === o.orig) this.st.objs = this.st.objs.filter((x) => x.id !== o.id);
+      this.st.sel = null;
+    } else if (o) {
       o.text = ed.el.value.replace(/\s+$/g, '');
       if (!o.text.trim()) {
         this.st.objs = this.st.objs.filter((x) => x.id !== o.id && x.id !== o.cover);
@@ -683,6 +763,33 @@ class PageEditor {
     }
     this.commit(ed.before);
     if (o) this.drawPage(o.page); else this.drawAll();
+    if (ed.te) this.renderToolbar();
+  }
+
+  /* ----- Edited lines (text engine) ----- */
+  teStyle(o, k) {
+    const c = o.css, base = baselineRatio(c.family, c.bold, c.italic);
+    const tf = `${o.angle ? `rotate(${o.angle}rad) ` : ''}${Math.abs(c.hs - 1) > 0.01 ? `scaleX(${c.hs})` : ''}`.trim();
+    return {
+      left: `${o.x * k}px`, top: `${(o.y - base * o.size) * k}px`, font: `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}${o.size * k}px/${LINE_H} ${c.family}`,
+      color: c.color, letterSpacing: `${c.ls * k}px`, wordSpacing: `${c.ws * k}px`, transformOrigin: `0 ${base * o.size * k}px`, transform: tf || 'none',
+    };
+  }
+  teWidth(o, text) {
+    const c = o.css;
+    measureCtx.font = `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}100px ${c.family}`;
+    return ((measureCtx.measureText(text || '').width / 100) * o.size + c.ls * (text || '').length) * c.hs;
+  }
+  restoreText(o) {
+    const ed = this.editing;
+    if (ed && ed.id === o.id) {
+      this.editing = null;
+      this.st.objs = this.st.objs.filter((x) => x.id !== o.id);
+      this.st.sel = null;
+      this.commit(ed.before);
+      this.drawAll();
+      this.renderToolbar();
+    } else this.remove(o);
   }
 
   /* ----- Commands ----- */
@@ -822,6 +929,9 @@ class PageEditor {
       this.renderToolbar();
     };
     const swatches = (list, cur, key) => h('div', { class: 'swatches' }, list.map((c) => h('button', { type: 'button', class: 'swatch' + (String(cur).toUpperCase() === c.toUpperCase() ? ' on' : ''), style: { background: c }, title: c, 'aria-label': `Color ${c}`, onclick: () => setP(key, c) })));
+    if (o && o.type === 'textedit') {
+      return [h('span', { class: 'hint' }, "Uses the document's own font, size and color."), button('Restore original', 'restore', () => this.restoreText(o), 'btn small')];
+    }
     const textish = ['text', 'name', 'date'].includes(kind) || (o && o.type === 'text');
     if (textish) {
       const cur = o && o.type === 'text' ? o : p;
@@ -882,14 +992,24 @@ class PageEditor {
     const redactPages = new Map();
     for (const o of objs) if (o.kind === 'redact') { if (!redactPages.has(o.page)) redactPages.set(o.page, []); redactPages.get(o.page).push(o); }
     await runJob('Saving', async (b) => {
-      const doc = await buildDoc(allRefs(src), null, b, {
+      const tes = objs.filter((o) => o.type === 'textedit'), rms = objs.filter((o) => o.kind === 'cover' && o.rm != null);
+      let base = src, failed = new Set();
+      if (tes.length || rms.length) {
+        await b.update(null, null, 'Changing text…');
+        const r = await ptBuild(src, tes.map((o) => ({ id: o.id, page: o.page, seg: o.n, text: o.text })).concat(rms.map((o) => ({ id: o.id, page: o.page, seg: o.rm, text: null }))));
+        failed = new Set(r ? r.failed : tes.map((o) => o.id));
+        if (r && r.changed) { base = { id: uid('s'), kind: 'pdf', name: src.name, bytes: r.bytes, pages: src.pages }; sources.set(base.id, base); }
+      }
+      try {
+      for (const o of tes) if (failed.has(o.id)) objs.push(...(await this.teFallback(o)));
+      const doc = await buildDoc(allRefs(base), null, b, {
         raster: (r) => (redactPages.has(r.index) ? { paint: (ctx, s) => { ctx.fillStyle = '#000'; for (const o of redactPages.get(r.index)) ctx.fillRect(o.x * s, o.y * s, o.w * s, o.h * s); } } : null),
       });
       const fonts = new PdfFonts(doc);
       const pages = doc.getPages();
       const embedded = new Map();
       for (let i = 0; i < pages.length; i++) {
-        const list = objs.filter((o) => o.page === i && o.kind !== 'redact');
+        const list = objs.filter((o) => o.page === i && o.kind !== 'redact' && o.type !== 'textedit');
         if (!list.length) continue;
         const pc = new PCanvas(doc, pages[i], fonts);
         for (const o of list) await drawEditorObject(pc, doc, o, embedded);
@@ -898,7 +1018,22 @@ class PageEditor {
       }
       download(await saveDoc(doc, b), `${baseName(src.name)} (${this.opts.suffix}).pdf`);
       st.dirty = false;
+      } finally {
+        if (base !== src) { sources.delete(base.id); if (base._pdfjs) base._pdfjs.then((d) => d.destroy()).catch(() => {}); }
+      }
     }, { rerender: false });
+  }
+  /* An edit the engine couldn't make in place: covered and retyped, like before. */
+  async teFallback(o) {
+    const r = await renderPdfPage(this.src, o.page, { dpi: 144 });
+    const top = o.y - o.asc, box = { x: o.x - 1, y: top - 1, w: o.w + 2, h: o.asc + o.desc + 2 };
+    const { bg } = sampleColors(r.canvas, r.scale, box);
+    freeCanvas(r.canvas);
+    const f = o.font || {}, font = f.mono ? 'courier' : f.serif ? 'times' : 'helvetica', size = Math.round(o.size * 2) / 2;
+    return [
+      { page: o.page, type: 'rect', kind: 'cover', x: box.x, y: box.y, w: box.w, h: box.h, fill: '#' + rgbToHex(bg) },
+      { page: o.page, type: 'text', text: o.text, size, font, bold: !!f.bold, italic: !!f.italic, color: o.css.color, x: o.x, y: o.y - baselineRatio(font, f.bold, f.italic) * size },
+    ];
   }
 }
 
