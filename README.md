@@ -1,6 +1,6 @@
 # Folio
 
-PDF tools that run entirely on your Mac. Folio is one HTML file: open it in Safari or Chrome and merge, split, sign, edit and convert documents without uploading anything. The page's security settings block every network connection, so your files never leave your computer.
+PDF tools that run entirely on your Mac. Folio is one HTML file: open it in Safari or Chrome and merge, split, sign, edit and convert documents without uploading anything. Your files never leave your computer: the page's security settings block every network connection except two optional ones, the update check (it only asks GitHub for the newest version number) and the scan helper on your own computer.
 
 ![Folio home screen](docs/screenshots/home.png)
 
@@ -25,10 +25,19 @@ PDF tools that run entirely on your Mac. Folio is one HTML file: open it in Safa
 
 ## Use it
 
-1. Download [`dist/Folio.html`](dist/Folio.html) (on GitHub, open it and choose **Download raw file**).
-2. Double-click it. It opens in your browser and works with Wi-Fi turned off.
+1. Download **[Folio.zip](https://github.com/bl4ck0uc4st/folio/releases/latest/download/Folio.zip)** from the [latest release](https://github.com/bl4ck0uc4st/folio/releases/latest) and unzip it. Keep the Folio folder somewhere permanent, like Documents.
+2. Double-click **Folio.html**. It opens in your browser and works with Wi-Fi turned off.
 
 Pick a tool on the home screen, then drop your files into it or press **⌘O**. Press **/** on the home screen (or **⌘K** anywhere) to search for a tool.
+
+## Updating
+
+When you're online, Folio checks at most once a day whether there's a newer version and, if so, shows a note at the top of the page. The check only asks GitHub for the newest version number; nothing else is sent. You can turn it off, or check by hand, at the bottom of the home screen.
+
+- **Chrome or Edge:** click **Update** in the note. Folio downloads the new version, checks its fingerprint (SHA-256), and replaces your Folio file. The first time, it asks you to choose your current Folio.html; after that it's one click.
+- **Safari, Firefox or any browser:** double-click **Update Folio** in your Folio folder (`Update Folio.command` on a Mac, `Update Folio.bat` on Windows). It downloads the new version, checks it, keeps your old copy in "Older versions" and opens the new one. Or let Folio download the new Folio.html and swap it in yourself.
+
+The first time you open the updater on a Mac, macOS may say it can't check it for malicious software. Right-click it and choose **Open**, or on macOS 15 and later open **System Settings › Privacy & Security** and click **Open Anyway**. On Windows, if SmartScreen appears, click **More info › Run anyway**.
 
 ## Tools
 
@@ -64,10 +73,10 @@ Requires Node.js and Python 3.
 
 ```sh
 npm install
-python3 build.py        # writes dist/Folio.html and dist/folio-scan-helper.py
+python3 build.py        # writes dist/Folio.html, folio-scan-helper.py, version.json, Folio.zip and the updaters
 ```
 
-The app is written as plain JavaScript modules in `src/js/` (joined in file-name order), with styles in `src/css/app.css` and the page shell in `src/index.html`. `build.py` inlines everything, including the libraries and fonts, into a single file.
+The app is written as plain JavaScript modules in `src/js/` (joined in file-name order), with styles in `src/css/app.css` and the page shell in `src/index.html`. `build.py` inlines everything, including the libraries and fonts, into a single file, stamps it with the version in `VERSION`, and packs `dist/Folio.zip` with the updaters from `updater/`. Release steps are in [tools/release.md](tools/release.md); changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### Tests
 
@@ -80,6 +89,7 @@ python3 test/make_office_fixtures.py ofx && python3 test/make_scan_photos.py sca
 python3 test/run_tests.py fx out
 python3 test/test_editor.py fx out
 python3 test/test_scan.py scanfx out
+python3 test/test_update.py out
 python3 test/test_convert.py ofx out      # needs LibreOffice (soffice) and poppler-utils
 ```
 

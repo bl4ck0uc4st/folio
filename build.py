@@ -59,7 +59,19 @@ for key, text in parts.items():
         sys.exit(f"marker {marker} missing or duplicated")
     html = html.replace(marker, text)
 
+# The release number from VERSION goes into the page twice: <meta name="folio-version"> (read by the
+# updaters) and FOLIO_VERSION in src/js/11-update.js (read by the app's update check).
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
+    sys.exit(f"VERSION should look like 1.2.0, not {VERSION!r}")
+if html.count("@@FOLIO_VERSION@@") != 2:
+    sys.exit("@@FOLIO_VERSION@@ should appear twice: the meta tag in src/index.html and FOLIO_VERSION in src/js/11-update.js")
+html = html.replace("@@FOLIO_VERSION@@", VERSION)
+
 DIST.mkdir(exist_ok=True)
 OUT.write_text(html, encoding="utf-8")
 HELPER_OUT.write_text(helper, encoding="utf-8")
-print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.2f} MB), {len(js_files)} modules")
+print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.2f} MB), {len(js_files)} modules, version {VERSION}")
+
+# dist/version.json, the updaters and dist/Folio.zip (see tools/release.md).
+subprocess.run([sys.executable, str(ROOT / "tools" / "package.py")], check=True)

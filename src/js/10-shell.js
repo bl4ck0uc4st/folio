@@ -46,11 +46,13 @@ function loadPrefs() {
   S.imgOpts.margin = pick(io.margin, ['none', 'small', 'large'], 'small');
   for (const t of TOOLS) if (t.loadPrefs) { try { t.loadPrefs(PREFS[t.id] || {}, pick); } catch (e) { console.warn(e); } }
   S.recent = Array.isArray(PREFS.recent) ? PREFS.recent.filter((id) => TOOL[id]).slice(0, 5) : [];
+  loadUpdatePrefs(PREFS.update);
 }
 function savePrefs() {
   try {
     const out = { imgOpts: S.imgOpts, recent: S.recent || [] };
     for (const t of TOOLS) if (t.savePrefs) out[t.id] = t.savePrefs();
+    out.update = updatePrefs();
     localStorage.setItem(PREF_KEY, JSON.stringify(out));
   } catch { /* storage unavailable: settings just won't be remembered */ }
 }
@@ -304,7 +306,8 @@ function homeView() {
   return {
     content: h('div', { class: 'home' }, head, recent, h('div', { class: 'directory' }, cols),
       h('p', { class: 'no-match', id: 'no-match', hidden: true }, 'No tool matches that. Try a word like “merge”, “sign” or “Word”.'),
-      h('p', { class: 'home-foot' }, 'Inside a tool, drag files in or press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'O'), '. Press ', h('kbd', null, '/'), ' here to search.')),
+      h('p', { class: 'home-foot' }, 'Inside a tool, drag files in or press ', h('kbd', null, '⌘'), ' ', h('kbd', null, 'O'), '. Press ', h('kbd', null, '/'), ' here to search.'),
+      updateFoot()),
   };
 }
 
@@ -449,7 +452,8 @@ function init() {
     if (TOOLS.some((t) => t.dirty && t.dirty())) { e.preventDefault(); e.returnValue = ''; }
   });
   $('#stamp').addEventListener('click', () => {
-    toast('This page is sealed off from the internet: its security settings block every connection except the scan helper on this Mac, if you start it. Your files are read and saved by your browser, right here. Try it with Wi‑Fi turned off.', 'info', 11000);
+    toast('Your files never leave this computer. This page’s security settings block every connection except the scan helper on this computer (if you start it) and the update check, which only asks GitHub for the newest version number. Try it with Wi‑Fi turned off.', 'info', 11000);
   });
   render();
+  updateStart();
 }

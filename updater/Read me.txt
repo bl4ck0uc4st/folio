@@ -1,0 +1,58 @@
+Folio
+=====
+
+Folio is a set of PDF tools in one file. It runs in your web browser and works
+without the internet. Your files never leave your computer.
+
+
+Open Folio
+----------
+Double-click Folio.html. It opens in your browser (Safari, Chrome, Edge or Firefox).
+Keep this folder somewhere permanent, like Documents, and bookmark Folio in your browser.
+
+
+Update Folio
+------------
+When a new version is out, Folio shows a note at the top of the page (when you're
+online). To update:
+
+- Mac: double-click "Update Folio" (Update Folio.command) in this folder.
+- Windows: double-click "Update Folio" (Update Folio.bat) in this folder.
+- Chrome or Edge: you can also just click Update in Folio's note.
+
+The updater downloads the new Folio.html from GitHub, checks that it matches the
+published file, keeps your old copy in "Older versions" and opens the new one.
+
+
+The first time on a Mac
+-----------------------
+macOS may say it can't check "Update Folio" for malicious software, because it's a
+small script rather than an App Store app. To allow it once:
+
+- Right-click (or Control-click) Update Folio, choose Open, then click Open.
+- If there's no Open button (macOS 15 and later): open System Settings >
+  Privacy & Security, scroll down and click "Open Anyway" next to the message about
+  Update Folio.
+
+If macOS asks whether Terminal may use files in this folder, click Allow.
+
+
+The first time on Windows
+-------------------------
+If Windows says it protected your PC, click "More info", then "Run anyway".
+
+
+Scan to PDF
+-----------
+folio-scan-helper.py lets your phone send scans to Folio over your Wi-Fi.
+Open Scan to PDF in Folio and it shows you how to start it.
+
+
+Privacy
+-------
+Folio goes online for one thing only: to check for updates, at most once a day.
+That check only asks GitHub for the newest version number. Your files are never
+uploaded. To turn automatic checks off, untick "Check automatically" at the bottom
+of Folio's home screen.
+
+More: https://github.com/bl4ck0uc4st/folio
