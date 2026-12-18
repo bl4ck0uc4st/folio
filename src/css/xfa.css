@@ -1,0 +1,78 @@
+/* ---------- Fill Adobe form ---------- */
+.main.layout-form .content { padding: 0; }
+.xf-scroll { padding: 18px 24px 64px; }
+.xf-note { max-width: 920px; margin: 0 auto 22px; }
+.xf-note.xf-plain { max-width: 620px; margin-top: 48px; }
+.xf-note-actions { margin-top: 12px; }
+.xf-status { padding: 80px 20px; text-align: center; color: var(--muted); }
+.xf-pages { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.xf-page-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* Form pages are paper: white with black ink in dark mode too, and light form controls. */
+.xf-page { position: relative; overflow: hidden; background: #fff; color: #000; color-scheme: light; box-shadow: var(--sheet-shadow); }
+.xf-page-num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.xf-print-tip p { margin: 0 0 10px; max-width: 46ch; }
+.xf-print-tip .check { margin-top: 16px; }
+.xf-script-note { visibility: hidden !important; }
+
+/* Printing: only the form pages, each at its real size. */
+#xf-print { display: none; }
+@media print {
+  body.xf-printing { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
+  body.xf-printing > :not(#xf-print) { display: none !important; }
+  body.xf-printing #xf-print { display: block; }
+  .xf-print-page { position: relative; overflow: hidden; background: #fff; color: #000; color-scheme: light; break-inside: avoid; break-after: page; page-break-after: always; }
+  .xf-print-page:last-child { break-after: auto; page-break-after: auto; }
+  #xf-print .xfaTextfield, #xf-print .xfaSelect { background: transparent; }
+  #xf-print .xfaSelect { -webkit-appearance: none; appearance: none; text-indent: 1px; text-overflow: ''; }
+  #xf-print .xfaButton { visibility: hidden; }
+  #xf-print :required { outline: none; }
+}
+
+/* pdf.js's XFA layer: rules from pdfjs-dist web/pdf_viewer.css (Apache-2.0), with Folio's field colours. */
+.xfaLayer { position: absolute; top: 0; left: 0; text-align: initial; transform-origin: 0 0; line-height: 1.2; background-color: transparent; }
+.xfaLayer * {
+  color: inherit; font: inherit; font-style: inherit; font-weight: inherit; font-kerning: inherit; letter-spacing: -0.01px;
+  text-align: inherit; text-decoration: inherit; box-sizing: border-box; background-color: transparent;
+  padding: 0; margin: 0; pointer-events: auto; line-height: inherit;
+}
+.xfaLayer *:required { outline: 1.5px solid rgba(214, 36, 36, .85); }
+.xfaLayer div, .xfaLayer svg, .xfaLayer svg * { pointer-events: none; }
+.xfaLayer a { color: #1a4fd6; }
+.xfaPage { overflow: hidden; position: relative; }
+.xfaContentarea { position: absolute; }
+.xfaPrintOnly { display: none; }
+.xfaRich li { margin-left: 3em; }
+.xfaFont { color: black; font-weight: normal; font-kerning: none; font-size: 10px; font-style: normal; letter-spacing: 0; text-decoration: none; vertical-align: 0; }
+.xfaCaption { overflow: hidden; flex: 0 0 auto; }
+.xfaCaptionForCheckButton { overflow: hidden; flex: 1 1 auto; }
+.xfaLabel { height: 100%; width: 100%; }
+.xfaLeft { display: flex; flex-direction: row; align-items: center; }
+.xfaRight { display: flex; flex-direction: row-reverse; align-items: center; }
+:is(.xfaLeft, .xfaRight) > :is(.xfaCaption, .xfaCaptionForCheckButton) { max-height: 100%; }
+.xfaTop { display: flex; flex-direction: column; align-items: flex-start; }
+.xfaBottom { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+:is(.xfaTop, .xfaBottom) > :is(.xfaCaption, .xfaCaptionForCheckButton) { width: 100%; }
+.xfaBorder { background-color: transparent; position: absolute; pointer-events: none; }
+.xfaWrapped { width: 100%; height: 100%; }
+.xfaTextfield, .xfaSelect { height: 100%; width: 100%; flex: 1 1 auto; border: none; resize: none; background-color: rgba(36, 84, 255, .11); }
+.xfaSelect { padding-inline: 2px; }
+:is(.xfaTop, .xfaBottom) > :is(.xfaTextfield, .xfaSelect) { flex: 0 1 auto; }
+:is(.xfaTextfield, .xfaSelect):hover { background-color: rgba(36, 84, 255, .18); }
+:is(.xfaTextfield, .xfaSelect):focus { background-color: transparent; outline: 2px solid #0D6A65; outline-offset: -1px; }
+:is(.xfaCheckbox, .xfaRadio):focus { outline: 2px solid #0D6A65; }
+.xfaButton { cursor: pointer; width: 100%; height: 100%; border: none; text-align: center; }
+.xfaLink { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+.xfaCheckbox, .xfaRadio { width: 100%; height: 100%; flex: 0 0 auto; border: none; accent-color: #0D6A65; }
+.xfaRich { white-space: pre-wrap; width: 100%; height: 100%; }
+.xfaImage { object-position: left top; object-fit: contain; width: 100%; height: 100%; }
+.xfaLrTb, .xfaRlTb, .xfaTb { display: flex; flex-direction: column; align-items: stretch; }
+.xfaLr { display: flex; flex-direction: row; align-items: stretch; }
+.xfaRl { display: flex; flex-direction: row-reverse; align-items: stretch; }
+.xfaTb > div { justify-content: left; }
+.xfaPosition, .xfaArea { position: relative; }
+.xfaValignMiddle { display: flex; align-items: center; }
+.xfaTable { display: flex; flex-direction: column; align-items: stretch; }
+.xfaTable .xfaRow { display: flex; flex-direction: row; align-items: stretch; }
+.xfaTable .xfaRlRow { display: flex; flex-direction: row-reverse; align-items: stretch; flex: 1; }
+.xfaTable .xfaRlRow > div { flex: 1; }
+:is(.xfaNonInteractive, .xfaDisabled, .xfaReadOnly) :is(input, textarea) { background: initial; }
