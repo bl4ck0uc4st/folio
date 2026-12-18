@@ -36,6 +36,8 @@ const ICON = {
   restore: svg('<path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3v3.5h3.5"/>'),
   plus: svg('<path d="M10 4v12M4 10h12"/>'),
   lock: svg('<rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M6.8 8.5V6.3a3.2 3.2 0 0 1 6.4 0v2.2"/>'),
+  unlock: svg('<rect x="4" y="8.5" width="12" height="9" rx="2"/><path d="M6.8 8.5V6.3a3.2 3.2 0 0 1 6.2-1.2"/><path d="M10 12v2"/>'),
+  watermark: svg('<path d="M10 2.8c2.7 3.3 5 6.1 5 9a5 5 0 0 1-10 0c0-2.9 2.3-5.7 5-9z"/><path d="M7.7 12.3a2.4 2.4 0 0 0 2 2.3"/>'),
   undo: svg('<path d="M7.5 4.5L4 8l3.5 3.5"/><path d="M4.5 8H12a4.5 4.5 0 0 1 0 9H8.5"/>'),
   redo: svg('<path d="M12.5 4.5L16 8l-3.5 3.5"/><path d="M15.5 8H8a4.5 4.5 0 0 0 0 9h3.5"/>'),
   sort: svg('<path d="M5.5 3.5v13M3 14l2.5 2.5L8 14M11 5h6M11 9.5h4.5M11 14h3"/>'),

@@ -2,6 +2,7 @@
 const GROUPS = [
   { id: 'organize', name: 'Organize' },
   { id: 'edit', name: 'Edit & sign' },
+  { id: 'protect', name: 'Protect' },
   { id: 'optimize', name: 'Optimize' },
   { id: 'topdf', name: 'Convert to PDF' },
   { id: 'frompdf', name: 'Convert from PDF' },
@@ -253,7 +254,8 @@ const TOOL_WORDS = {
   rotate: 'turn sideways landscape', crop: 'trim cut margins', edit: 'text annotate notes highlight whiteout redact draw',
   sign: 'signature initials date fill', numbers: 'page numbering footer', compress: 'shrink reduce smaller size email',
   images: 'jpeg png photo picture screenshot heic image', scan: 'phone camera paper document', word2pdf: 'docx doc', ppt2pdf: 'pptx slides presentation keynote',
-  xls2pdf: 'xlsx csv spreadsheet sheet table', toimg: 'jpeg png picture image export', pdf2word: 'docx doc editable', pdf2ppt: 'pptx slides presentation', pdf2excel: 'xlsx csv spreadsheet table',
+  xls2pdf: 'xlsx csv spreadsheet sheet table', lock: 'password protect encrypt secure', unlock: 'remove password decrypt restrictions',
+  watermark: 'stamp draft confidential logo', toimg: 'jpeg png picture image export', pdf2word: 'docx doc editable', pdf2ppt: 'pptx slides presentation', pdf2excel: 'xlsx csv spreadsheet table',
 };
 function greeting() {
   const hr = new Date().getHours();
@@ -300,7 +302,7 @@ function homeView() {
     return h('section', { class: 'tool-group', 'data-group': g.id }, h('h2', null, g.name), h('div', { class: 'tool-list' }, list));
   });
   // Four columns: Organize | Edit & sign + Optimize | Convert to PDF | Convert from PDF
-  const colOf = { organize: 0, edit: 1, optimize: 1, topdf: 2, frompdf: 3 };
+  const colOf = { organize: 0, edit: 1, protect: 0, optimize: 1, topdf: 2, frompdf: 3 };
   const cols = [0, 1, 2, 3].map(() => h('div', { class: 'dir-col' }));
   GROUPS.forEach((g, i) => cols[colOf[g.id]].append(sections[i]));
   return {

@@ -1,0 +1,8 @@
+/* ---------- Protect: Lock PDF, Unlock PDF, Add watermark ---------- */
+:root { --g-protect: #2E5B9A; }
+@media (prefers-color-scheme: dark) { :root { --g-protect: #8FB3EC; } }
+.tool-glyph.g-protect { color: var(--g-protect); }
+.pw-group { gap: 6px; }
+.pw-group .text.pw-field { width: 168px; margin: 0; }
+.pw-show { min-width: 52px; }
+.row-meta .locked { color: var(--g-protect); }

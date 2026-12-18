@@ -166,6 +166,117 @@ with sync_playwright() as p:
     check("merge: locked + normal PDF output is valid and unencrypted", ok and not encrypted(path), detail)
     check("merge: locked pages keep selectable text", len(texts) == 9 and texts[0].startswith("PROTECTED PAGE 1") and texts[3].startswith("TOPMARK A1") and texts[6].startswith("PROTECTED PAGE 1"), texts)
 
+    def shot(name):
+        for dark in (False, True):
+            page.emulate_media(color_scheme="dark" if dark else "light")
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(SHOTS / f"{name}{'-dark' if dark else ''}.png"))
+        page.emulate_media(color_scheme="light")
+
+    def show_enc(pdf, pw):
+        return run("qpdf", "--show-encryption", f"--password={pw}", pdf).stdout
+
+    def pike_open(pdf, pw):
+        try:
+            with pikepdf.open(pdf, password=pw) as d:
+                return {"ok": True, "pages": len(d.pages), "owner": d.owner_password_matched, "print": d.allow.print_highres, "extract": d.allow.extract}
+        except pikepdf.PasswordError:
+            return {"ok": False}
+
+    # ---------- Lock PDF ----------
+    page.goto(APP + "#/lock")
+    page.wait_for_selector(".dropzone")
+    page.set_input_files("#file-input", [str(FX / "a.pdf")])
+    page.wait_for_selector(".protect-row")
+    check("lock: button off until a password is typed", page.is_disabled("#primary"))
+    page.fill("#lock-pw", "Folio Test 1")
+    page.fill("#lock-pw2", "Folio Test 2")
+    page.locator("#lock-pw2").blur()
+    check("lock: mismatch explained and blocked", page.is_disabled("#primary") and "match" in page.inner_text("#lock-err"))
+    page.fill("#lock-pw2", "Folio Test 1")
+    check("lock: matching passwords enable the button", not page.is_disabled("#primary") and page.inner_text("#lock-err") == "")
+    page.click(".pw-show")
+    check("lock: show password", page.get_attribute("#lock-pw", "type") == "text")
+    page.click(".pw-show")
+    shot("lock")
+    path, name = save()
+    check("lock: file name", name == "a (locked).pdf", name)
+    enc = show_enc(path, "Folio Test 1")
+    check("lock: AES-256 (R6)", "R = 6" in enc and "AESv3" in enc, enc)
+    ok, detail = qpdf_ok(path, "Folio Test 1")
+    check("lock: qpdf --check passes with the password", ok, detail)
+    check("lock: encrypted without the password", encrypted(path) and run("pdftotext", path, "-").returncode != 0)
+    po = pike_open(path, "Folio Test 1")
+    check("lock: opens in pikepdf with the password, full rights", po["ok"] and po["pages"] == 3 and po["owner"] and po["print"] and po["extract"], po)
+    check("lock: wrong password fails", not pike_open(path, "folio test 1")["ok"])
+    check("lock: poppler reads the text with the password", text_of(path, "Folio Test 1").startswith("TOPMARK A1"))
+    (OUT / "first").mkdir(exist_ok=True)
+    locked_a = str(OUT / "first" / "a (locked).pdf")
+    pathlib.Path(locked_a).write_bytes(pathlib.Path(path).read_bytes())  # the next save reuses the name
+
+    # Restrictions: no printing, no copying. Owner password is random, so the user password gives limited rights.
+    page.click("text=Allow printing")
+    page.click("text=Allow copying text")
+    page.fill("#lock-pw", "pw2")
+    page.fill("#lock-pw2", "pw2")
+    path, _ = save()
+    po = pike_open(path, "pw2")
+    check("lock: limits on printing and copying", po["ok"] and not po["owner"] and not po["print"] and not po["extract"], po)
+    page.click("text=Allow printing")
+    page.click("text=Allow copying text")
+    page.click("text=Clear")
+
+    # Already locked input: unlocked with its old password, locked with the new one.
+    page.set_input_files("#file-input", [str(EFX / "r6_user.pdf"), str(EFX / "r3_restrict.pdf")])
+    password("user6")
+    page.wait_for_selector(".protect-row:nth-child(2)")
+    page.fill("#lock-pw", "new-pass")
+    page.fill("#lock-pw2", "new-pass")
+    path, name = save()
+    check("lock: several files come as a ZIP", name == "Locked PDFs.zip", name)
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        names = sorted(z.namelist())
+        z.extractall(OUT / "locked_zip")
+    check("lock: ZIP holds both files", names == ["r3_restrict (locked).pdf", "r6_user (locked).pdf"], names)
+    relocked = str(OUT / "locked_zip" / "r6_user (locked).pdf")
+    check("lock: relocked PDF opens with the new password only", pike_open(relocked, "new-pass")["ok"] and not pike_open(relocked, "user6")["ok"] and not pike_open(relocked, "own6")["ok"])
+    check("lock: relocked PDF keeps its text", text_of(relocked, "new-pass").startswith("PROTECTED PAGE 1"))
+
+    # ---------- Unlock PDF ----------
+    page.goto(APP + "#/unlock")
+    page.wait_for_selector(".dropzone")
+    page.set_input_files("#file-input", [str(FX / "a.pdf")])
+    page.wait_for_selector(".toast")
+    check("unlock: plain PDF explained kindly", "isn\u2019t locked" in page.inner_text("#toasts"), page.inner_text("#toasts"))
+    check("unlock: nothing to unlock, button off", page.is_disabled("#primary") and "Nothing to unlock" in page.inner_text(".bar"))
+    page.click("text=Clear")
+    page.set_input_files("#file-input", [locked_a])
+    password("Folio Test 1")  # Folio's own locked output opens again in Folio
+    page.wait_for_selector(".protect-row")
+    check("unlock: status says password", "password to open" in page.inner_text(".protect-row"))
+    path, name = save()
+    check("unlock: file name", name == "a (locked) (unlocked).pdf", name)
+    ok, detail = qpdf_ok(path)
+    check("unlock: output valid, not encrypted, text kept", ok and not encrypted(path) and text_of(path).startswith("TOPMARK A1"), detail)
+    page.click("text=Clear")
+    page.set_input_files("#file-input", [str(EFX / "r3_restrict.pdf"), str(EFX / "r4_form.pdf"), str(FX / "b.pdf")])
+    page.wait_for_selector(".protect-row:nth-child(3)")
+    status = page.inner_text(".rows")
+    check("unlock: restriction-only files need no password and list what's blocked", "copying and editing blocked" in status and "not locked" in status, status)
+    shot("unlock")
+    path, name = save()
+    with zipfile.ZipFile(path) as z:
+        names = sorted(z.namelist())
+        z.extractall(OUT / "unlocked_zip")
+    check("unlock: only the locked ones are saved", names == ["r3_restrict (unlocked).pdf", "r4_form (unlocked).pdf"], names)
+    for n in names:
+        f = str(OUT / "unlocked_zip" / n)
+        ok, detail = qpdf_ok(f)
+        check(f"unlock: {n} valid and unencrypted", ok and not encrypted(f), detail)
+    fields = PdfReader(str(OUT / "unlocked_zip" / "r4_form (unlocked).pdf")).get_fields() or {}
+    check("unlock: form keeps its field", fields.get("fullname", {}).get("/V") == "Vraj Test", fields)
+
     errors = [l for l in logs if l[0] == "pageerror"]
     check("no page errors", not errors, errors[:3])
     browser.close()
