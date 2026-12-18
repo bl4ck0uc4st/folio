@@ -34,7 +34,8 @@ for p in js_files:
 helper = (ROOT / "scan" / "helper.py").read_text(encoding="utf-8") if (ROOT / "scan" / "helper.py").exists() else "# helper not built yet\n"
 
 parts = {
-    "CSS": (ROOT / "src/css/app.css").read_text(encoding="utf-8"),
+    # app.css first, then any feature stylesheets in name order.
+    "CSS": "\n".join(c.read_text(encoding="utf-8") for c in sorted((ROOT / "src" / "css").glob("*.css"), key=lambda c: (c.name != "app.css", c.name))),
     "FONTS": (ROOT / "build" / "fonts.json").read_text(encoding="utf-8"),
     "HELPER": base64.b64encode(helper.encode("utf-8")).decode("ascii"),
     # DrawingML preset shapes (ECMA-376), compressed; see tools/presets.py.
