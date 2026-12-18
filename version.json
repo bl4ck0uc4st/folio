@@ -1,0 +1,24 @@
+{
+  "app": "Folio",
+  "version": "1.5.0",
+  "released": "2026-12-18",
+  "summary": "Glacier for Mac brings the Windows workspace and PDF tools to macOS while keeping fillable Adobe forms.",
+  "notes": [
+    "Switch between Glacier Light and Dark, pin favorite tools and choose a grid or list.",
+    "Drop a PDF on Home to read it, or drop several to merge them.",
+    "Use Unlock PDF to read a protected file for this session. Remove PDF Password saves a separate copy after you enter the password.",
+    "Open Start Phone Scan to pair a phone by QR code. Review and clean up pages as they arrive.",
+    "Compare compression sizes, add watermarks and edit existing text.",
+    "Get the complete ZIP for Start Folio.command and daily update checks. Open Folio.html directly to stay offline."
+  ],
+  "html_url": "https://raw.githubusercontent.com/bl4ck0uc4st/folio/v1.5.0/dist/Folio.html",
+  "html_sha256": "5c18e4d5c53b68fdc35de87cfe0f28a423eb4dd2683ac8440688720f4f6b6897",
+  "html_size": 3361638,
+  "helper_url": "https://raw.githubusercontent.com/bl4ck0uc4st/folio/v1.5.0/dist/folio-scan-helper.py",
+  "helper_sha256": "c2c7fcfc535e322ddc5b7102d6927487de3d6279bfa7bac19cdb9c334b7de9cd",
+  "helper_size": 30222,
+  "release_page": "https://github.com/bl4ck0uc4st/folio/tree/v1.5.0",
+  "zip_url": "https://raw.githubusercontent.com/bl4ck0uc4st/folio/v1.5.0/dist/Folio.zip",
+  "zip_sha256": "60cc63386dc8eaa1275b7b415a7aae9351aa431ecafde99c9128c05d52b21f52",
+  "zip_size": 1178115
+}
